@@ -1,0 +1,63 @@
+import Firecrawl from "@mendable/firecrawl-js";
+import { z } from "zod";
+
+let client: Firecrawl | null = null;
+
+export function firecrawl(): Firecrawl {
+  if (!client) {
+    const apiKey = process.env.FIRECRAWL_API_KEY;
+    if (!apiKey) throw new Error("FIRECRAWL_API_KEY is not set.");
+    client = new Firecrawl({ apiKey, timeoutMs: 120_000, maxRetries: 2 });
+  }
+  return client;
+}
+
+/** For tests: inject a stub client. */
+export function setFirecrawlClient(stub: Firecrawl | null): void {
+  client = stub;
+}
+
+/**
+ * Scrape a page that renders its results with JavaScript and return markdown.
+ * maxAge: 0 forces a live fetch: title work must not use a cached index page.
+ */
+export async function scrapeMarkdown(url: string, waitForMs = 5000): Promise<string> {
+  const doc = await firecrawl().scrape(url, {
+    formats: ["markdown"],
+    onlyMainContent: false,
+    waitFor: waitForMs,
+    maxAge: 0,
+  });
+  return doc.markdown ?? "";
+}
+
+/**
+ * Run a Firecrawl agent against one site to drive a search form the code
+ * cannot reach by URL (JavaScript apps, disclaimer gates). The agent is
+ * confined to the given URL's site and returns data shaped by `schema`.
+ */
+export async function runBrowserAgent<T extends z.ZodType>(args: {
+  url: string;
+  prompt: string;
+  schema: T;
+  maxCredits?: number;
+}): Promise<{ data: z.infer<T> | null; error?: string; creditsUsed?: number }> {
+  const maxCredits = args.maxCredits ?? Number(process.env.FIRECRAWL_AGENT_MAX_CREDITS ?? 300);
+  const res = await firecrawl().agent({
+    urls: [args.url],
+    strictConstrainToURLs: true,
+    prompt: args.prompt,
+    schema: z.toJSONSchema(args.schema) as Record<string, unknown>,
+    maxCredits,
+    timeout: 600, // seconds; leaves headroom inside Netlify's 15 minute background limit
+    pollInterval: 5,
+  });
+  if (res.status !== "completed") {
+    return { data: null, error: res.error ?? `agent ${res.status}`, creditsUsed: res.creditsUsed };
+  }
+  const parsed = args.schema.safeParse(res.data);
+  if (!parsed.success) {
+    return { data: null, error: `agent output failed validation: ${parsed.error.message}`, creditsUsed: res.creditsUsed };
+  }
+  return { data: parsed.data, creditsUsed: res.creditsUsed };
+}
