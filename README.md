@@ -131,7 +131,7 @@ Request body (`TitleExamRequest` in `src/types.ts`). You must give at least one 
 
 * Firecrawl: about one scrape per CAD query and per 100 index rows, one per CAD account re-read for blank fields (Reeves), and two per instrument reviewed. Each browser-agent source is capped at `FIRECRAWL_AGENT_MAX_CREDITS`.
 * Claude: one `claude-opus-5-5` call per instrument read (page images, roughly 1,500 input tokens per page) plus one analysis call at `high` effort. A few hundred index rows is roughly 20–60K input tokens.
-* Time: each instrument takes about a minute (two scrapes plus the Claude read), three at a time. Document review stops opening new instruments after `DOC_REVIEW_TIME_BUDGET_MS` (default 9 minutes) so the whole job fits Netlify's 15-minute background limit; the rest are listed as not opened. Tune `DOC_REVIEW_CONCURRENCY` (default 3) to your Firecrawl plan's browser limit.
+* Time: each instrument takes about a minute (two scrapes plus the Claude read), three at a time. Document review stops opening new instruments once the job has run `JOB_TIME_LIMIT_MS` (default 14 minutes) minus `ANALYSIS_RESERVE_MS` (default 5 minutes), so the whole job fits Netlify's 15-minute background limit; the rest are listed as not opened. A test run on a common surname spent about 13 minutes on collection and capture alone, so on Netlify expect fewer instruments read than `maxDocumentsToRead` for broad searches. Tune `DOC_REVIEW_CONCURRENCY` (default 3) to your Firecrawl plan's browser limit.
 * Typical run: 2–8 minutes, mostly scraping and the agent sources. A very common surname can return thousands of index rows, so search with full names (`LASTNAME FIRSTNAME`) and keep `maxInstrumentsPerName` modest.
 
 ## Known limits

@@ -16,6 +16,7 @@ export async function runTitleExamination(
   input: TitleExamRequestInput,
   opts: { progress?: ProgressFn; anthropic?: Anthropic } = {},
 ): Promise<TitleExamResult> {
+  const startedAt = Date.now();
   const request = TitleExamRequest.parse(input);
   const progress = opts.progress ?? (() => {});
 
@@ -25,7 +26,11 @@ export async function runTitleExamination(
   }
 
   const anthropic = opts.anthropic ?? new Anthropic();
-  collected.documents = await reviewDocuments(collected, { anthropic, progress });
+  // Netlify background functions stop at 15 minutes. Leave room for the analysis call.
+  const jobLimitMs = Number(process.env.JOB_TIME_LIMIT_MS ?? 14 * 60 * 1000);
+  const analysisReserveMs = Number(process.env.ANALYSIS_RESERVE_MS ?? 5 * 60 * 1000);
+  const timeBudgetMs = Math.max(0, startedAt + jobLimitMs - analysisReserveMs - Date.now());
+  collected.documents = await reviewDocuments(collected, { anthropic, progress, timeBudgetMs });
 
   await progress("Analyzing records with Claude");
   const { report, model, unknownRefs } = await analyzeRecords(collected, anthropic);
