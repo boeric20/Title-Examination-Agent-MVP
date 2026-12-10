@@ -1,0 +1,31 @@
+# WARRANTY DEED
+
+- Document Number:2021000001
+- Number of Pages:3
+- Recorded Date:3/10/2021 11:07 AM
+
+- Book/Volume/Page:--/--/--
+- Instrument Date:01/15/2021
+- Consideration:$0.00
+
+## Parties
+
+[DOE JOHN CO TRUSTEE OF THE RICHARD DOE ESTATE TRUST](https://reeves.tx.publicsearch.us/results?department=RP&parties=%5B%7B%22term%22%3A%22DOE%20JOHN%20CO%20TRUSTEE%20OF%20THE%20RICHARD%20DOE%20ESTATE%20TRUST%22%2C%22types%22%3A%5B%22grantor%22%2C%22grantee%22%5D%7D%5D&searchType=advancedSearch) GRANTOR [ROE JANE CO TRUSTEE OF THE RICHARD DOE ESTATE TRUST](https://reeves.tx.publicsearch.us/results?department=RP&parties=%5B%7B%22term%22%3A%22ROE%20JANE%20CO%20TRUSTEE%20OF%20THE%20RICHARD%20DOE%20ESTATE%20TRUST%22%2C%22types%22%3A%5B%22grantor%22%2C%22grantee%22%5D%7D%5D&searchType=advancedSearch) GRANTOR [DOE JOHN TRUSTEE OF THE JOHN DOE TRUST](https://reeves.tx.publicsearch.us/results?department=RP&parties=%5B%7B%22term%22%3A%22DOE%20JOHN%20TRUSTEE%20OF%20THE%20JOHN%20DOE%20TRUST%22%2C%22types%22%3A%5B%22grantor%22%2C%22grantee%22%5D%7D%5D&searchType=advancedSearch) GRANTEE [ROE JANE TRUSTEE OF THE JANE ROE TRUST](https://reeves.tx.publicsearch.us/results?department=RP&parties=%5B%7B%22term%22%3A%22ROE%20JANE%20TRUSTEE%20OF%20THE%20JANE%20ROE%20TRUST%22%2C%22types%22%3A%5B%22grantor%22%2C%22grantee%22%5D%7D%5D&searchType=advancedSearch) GRANTEE
+
+## Legal Description
+
+[AN UNDIVIDED ONE-THIRD INTEREST IN SECTIONS 23 26 27 28 35 AND 48 BLOCK 58 PUBLIC SCHOOL LAND REEVES...](https://reeves.tx.publicsearch.us/results?department=RP&legalDescription=AN%20UNDIVIDED%20ONE-THIRD%20INTEREST%20IN%20SECTIONS%2023%2026%2027%2028%2035%20AND%2048%20BLOCK%2058%20PUBLIC%20SCHOOL%20LAND%20REEVES%20COUNTY%20TEXAS&searchType=advancedSearch "AN UNDIVIDED ONE-THIRD INTEREST IN SECTIONS 23 26 27 28 35 AND 48 BLOCK 58 PUBLIC SCHOOL LAND REEVES COUNTY TEXAS")
+
+[AN UNDIVIDED ONE THIRD INTEREST IN 1932.42 ACRES CONSISTING OF SECTIONS 33 40 AND 41 BLOCK 57 PUBLIC...](https://reeves.tx.publicsearch.us/results?department=RP&legalDescription=AN%20UNDIVIDED%20ONE%20THIRD%20INTEREST%20IN%201932.42%20ACRES%20CONSISTING%20OF%20SECTIONS%2033%2040%20AND%2041%20BLOCK%2057%20PUBLIC%20SCHOOL%20LAND%20SURVEY%20REEVES&searchType=advancedSearch "AN UNDIVIDED ONE THIRD INTEREST IN 1932.42 ACRES CONSISTING OF SECTIONS 33 40 AND 41 BLOCK 57 PUBLIC SCHOOL LAND SURVEY REEVES")
+
+[COUNTY TEXAS](https://reeves.tx.publicsearch.us/results?department=RP&legalDescription=COUNTY%20TEXAS&searchType=advancedSearch "COUNTY TEXAS")
+
+## Marginal References
+
+No marginal references found.
+
+## Document Remarks
+
+No document remarks found.
+
+## Lot/Block

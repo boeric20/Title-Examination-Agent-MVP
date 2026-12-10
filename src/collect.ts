@@ -1,6 +1,7 @@
 import { searchCadWithAgent, searchClerkWithAgent } from "./adapters/browserAgent.js";
 import { searchPandaiCad, type ParcelDraft } from "./adapters/pandaiCad.js";
 import { searchPublicSearch, type InstrumentDraft } from "./adapters/publicSearchClerk.js";
+import { backfillFromDetailPages } from "./adapters/trueProdigyDetail.js";
 import { COUNTIES } from "./counties.js";
 import type { CollectedRecords, InstrumentRecord, ParcelRecord, SourceAttempt, TitleExamRequest } from "./types.js";
 
@@ -87,6 +88,22 @@ export async function collectRecords(req: TitleExamRequest, progress: ProgressFn
     });
     parcels.push(...res.parcels);
     attempts.push(...res.attempts);
+    if (county.cad.detailPage && res.parcels.length) {
+      // The agent sometimes leaves fields blank on long result lists; re-read those accounts.
+      await progress(`Checking ${county.cad.name} detail pages for blank fields`);
+      const fill = await backfillFromDetailPages(county.cad, res.parcels);
+      if (fill.attempted) {
+        attempts.push({
+          source: county.cad.name,
+          url: county.cad.detailPage.urlTemplate,
+          kind: "cad",
+          query: "detail pages for accounts with blank fields",
+          status: fill.errors === fill.attempted ? "error" : "ok",
+          rows: fill.filled,
+          note: `Re-read ${fill.attempted} account detail pages; filled ${fill.filled}${fill.errors ? `; ${fill.errors} failed` : ""}.`,
+        });
+      }
+    }
   }
   parcels = dedupeParcels(parcels);
 
@@ -130,5 +147,5 @@ export async function collectRecords(req: TitleExamRequest, progress: ProgressFn
   const finalInstruments: InstrumentRecord[] = instruments.map((r, i) => ({ ...r, ref: `INST-${i + 1}` }));
   await progress(`Collected ${finalParcels.length} CAD accounts and ${finalInstruments.length} index entries`);
 
-  return { request: req, parcels: finalParcels, instruments: finalInstruments, attempts, collectedAt: new Date().toISOString() };
+  return { request: req, parcels: finalParcels, instruments: finalInstruments, documents: [], attempts, collectedAt: new Date().toISOString() };
 }

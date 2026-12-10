@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isProbateRelated, type CadSource, type ClerkSource } from "../counties.js";
+import { isProbateRelated, nameMatchesParties, type CadSource, type ClerkSource } from "../counties.js";
 import { runBrowserAgent } from "../firecrawl.js";
 import { toIsoDate } from "../parse/markdownTable.js";
 import type { CountyId, SourceAttempt } from "../types.js";
@@ -159,6 +159,9 @@ export async function searchClerkWithAgent(
       legalDescription: r.legalDescription,
       legalTruncated: false,
       isProbateRelated: isProbateRelated(r.docType, [...r.grantors, ...r.grantees]),
+      nameMatch: nameMatchesParties(r.searchedName, [...r.grantors, ...r.grantees]),
+      documentId: null,
+      documentUrl: null,
       extractionMethod: "firecrawl-agent",
     }));
     return {

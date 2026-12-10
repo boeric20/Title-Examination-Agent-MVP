@@ -1,5 +1,5 @@
 import { COUNTIES } from "./counties.js";
-import type { CollectedRecords, InstrumentRecord, OwnershipReport, ParcelRecord } from "./types.js";
+import type { CollectedRecords, DocumentReview, InstrumentRecord, OwnershipReport, ParcelRecord } from "./types.js";
 
 const esc = (s: string | number | null | undefined): string =>
   s === null || s === undefined || s === "" ? "-" : String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
@@ -20,12 +20,13 @@ export function renderMarkdown(args: {
   out.push(`# Surface Ownership Report: ${county.displayName}`);
   out.push("");
   out.push(
-    `> **Reference only. Not a title opinion or title commitment.** Prepared from public appraisal district records and county clerk *index* entries scraped on ${c.collectedAt.slice(0, 10)}. Index entries summarize instruments and can be incomplete or mis-indexed; CAD records show tax ownership, not record title. Verify every vesting and curative item against the recorded instruments before relying on it.`,
+    `> **Reference only. Not a title opinion or title commitment.** Prepared from public appraisal district records and county clerk *index* entries scraped on ${c.collectedAt.slice(0, 10)}, plus machine-read abstracts of selected instruments from the clerk's watermarked preview images. Index entries summarize instruments and can be incomplete or mis-indexed; abstracts can misread poor scans; CAD records show tax ownership, not record title. Verify every vesting and curative item against the recorded instruments before relying on it.`,
   );
   out.push("");
   if (c.request.projectPurpose) out.push(`**Project:** ${c.request.projectPurpose}  `);
   out.push(`**Prepared:** ${args.completedAt.slice(0, 10)}  `);
-  out.push(`**Records reviewed:** ${c.parcels.length} CAD accounts, ${c.instruments.length} clerk index entries  `);
+  const read = c.documents.filter((d) => d.abstract).length;
+  out.push(`**Records reviewed:** ${c.parcels.length} CAD accounts, ${c.instruments.length} clerk index entries, ${read} instruments read page by page  `);
   out.push(`**Analysis model:** ${args.model}`);
   out.push("");
   if (args.unknownRefs.length) {
@@ -75,8 +76,18 @@ export function renderMarkdown(args: {
   }
   out.push("");
 
+  out.push(`## Easements and Rights-of-Way`, "");
+  if (!r.easements.length) out.push("None identified.");
+  else {
+    out.push(`| Holder | Purpose | Location | Width | Term | Recording | Date | Affects tract | Status | Basis | Note | Sources |`, `| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`);
+    for (const e of r.easements) {
+      out.push(`| ${esc(e.holder)} | ${esc(e.purpose)} | ${esc(e.location)} | ${esc(e.width)} | ${esc(e.term)} | ${esc(e.recording)} | ${esc(e.date)} | ${e.affectsSubjectTract} | ${e.status} | ${e.basis} | ${esc(e.note)} | ${refs(e.sourceRefs)} |`);
+    }
+  }
+  out.push("");
+
   out.push(`## Mineral Reservations and Severances`, "");
-  if (!r.reservationsAndSeverances.length) out.push("None identified from the index.");
+  if (!r.reservationsAndSeverances.length) out.push("None identified.");
   for (const s of r.reservationsAndSeverances) out.push(`- ${s.description} ${s.reference ? `(${s.reference})` : ""} [${refs(s.sourceRefs)}]`);
   out.push("");
 
@@ -106,6 +117,8 @@ export function renderMarkdown(args: {
   out.push(renderParcels(c.parcels), "");
   out.push(`## Appendix B: Clerk Index Entries`, "");
   out.push(renderInstruments(c.instruments), "");
+  out.push(`## Appendix C: Instruments Reviewed`, "");
+  out.push(renderDocuments(c.documents), "");
   return out.join("\n");
 }
 
@@ -130,6 +143,22 @@ function renderInstruments(rows: InstrumentRecord[]): string {
   for (const i of rows) {
     const flags = [i.partiesTruncated ? "more parties" : "", i.legalTruncated ? "more tracts" : "", i.isProbateRelated ? "probate" : ""].filter(Boolean).join(", ");
     lines.push(`| ${i.ref} | ${esc(i.recordedDate)} | ${esc(i.docType)} | ${esc(i.docNumber)} | ${esc(i.bookVolumePage)} | ${esc(i.grantors.join("; "))} | ${esc(i.grantees.join("; "))} | ${esc(i.legalDescription)} | ${esc(flags)} |`);
+  }
+  return lines.join("\n");
+}
+
+function renderDocuments(rows: DocumentReview[]): string {
+  if (!rows.length) return "No instruments were opened.";
+  const lines = [
+    `| Ref | Doc No. | Pages read | Why selected | Interest conveyed | Reservations | Easements | Legibility | Status |`,
+    `| --- | --- | --- | --- | --- | --- | --- | --- | --- |`,
+  ];
+  for (const d of rows) {
+    const a = d.abstract;
+    const status = d.error ? `error: ${d.error}` : a ? "read" : "summary only";
+    lines.push(
+      `| ${d.ref} | [${esc(d.docNumber)}](${d.documentUrl}) | ${d.pagesRead}/${d.pagesTotal ?? "?"} | ${esc(d.selectedBecause)} | ${esc(a?.interestConveyed)} | ${esc(a?.reservations.map((x) => x.text).join("; "))} | ${esc(a?.easements.map((e) => [e.holder, e.purpose].filter(Boolean).join(": ")).join("; "))} | ${esc(a?.legibility)} | ${esc(status)} |`,
+    );
   }
   return lines.join("\n");
 }

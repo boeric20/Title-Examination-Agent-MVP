@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { pandaiTotal, parsePandaiJsonRows, parsePandaiResults, pandaiSearchUrl } from "../src/adapters/pandaiCad.js";
-import { blankIfPlaceholder, parsePublicSearchResults, publicSearchUrl } from "../src/adapters/publicSearchClerk.js";
-import { COUNTIES, isProbateRelated } from "../src/counties.js";
+import { blankIfPlaceholder, parsePublicSearchResults, publicSearchDocumentIds, publicSearchUrl } from "../src/adapters/publicSearchClerk.js";
+import { cropPng, parseDocumentSummary } from "../src/adapters/publicSearchDocument.js";
+import { parseTrueProdigyDetail } from "../src/adapters/trueProdigyDetail.js";
+import { docCategory, selectDocuments, tractMatch } from "../src/documents/select.js";
+import { TitleExamRequest, type InstrumentRecord } from "../src/types.js";
+import { PNG } from "pngjs";
+import { COUNTIES, isProbateRelated, nameMatchesParties } from "../src/counties.js";
 import { cleanCell, splitParties, splitRow, toIsoDate, totalResults } from "../src/parse/markdownTable.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -49,6 +54,9 @@ test("PublicSearch results parse into instruments", () => {
     legalDescription: "SEC 10 BLK C18 PSL",
     legalTruncated: false,
     isProbateRelated: false,
+    nameMatch: "party",
+    documentId: null,
+    documentUrl: null,
     extractionMethod: "table-parse",
   });
   assert.equal(rows[1]!.legalDescription, "SEC 10 BLK C18 PSL");
@@ -122,4 +130,99 @@ test("agent JSON schema has no $schema marker", async () => {
   const out = agentJsonSchema(z.object({ a: z.string().nullable() }));
   assert.equal("$schema" in out, false);
   assert.equal(out.type, "object");
+});
+
+test("probate flag ignores estate trusts and real estate", () => {
+  assert.equal(isProbateRelated("WARRANTY DEED", ["DOE RICHARD ESTATE TRUST"]), false);
+  assert.equal(isProbateRelated("WARRANTY DEED", ["ACME REAL ESTATE LLC"]), false);
+  assert.equal(isProbateRelated("WARRANTY DEED", ["DOE RICHARD DECEASED ESTATE"]), true);
+  assert.equal(isProbateRelated("DEED", ["DOE JOHN ESTATE OF"]), true);
+});
+
+test("name match separates party hits from legal-description hits", () => {
+  assert.equal(nameMatchesParties("DOE", ["DOE JOHN", "ROE RICHARD"]), "party");
+  assert.equal(nameMatchesParties("DOE ESTATE", ["SMITH MARY ESTATE"]), "legal-only");
+});
+
+test("document IDs come from the result checkboxes in row order", () => {
+  const html = '<input aria-label="Document 111, not selected"><input aria-label="Document 222, selected">';
+  assert.deepEqual(publicSearchDocumentIds(html), ["111", "222"]);
+});
+
+test("document summary panel parses parties, full legals and references", () => {
+  const s = parseDocumentSummary(fixture("publicsearch-document.md"));
+  assert.equal(s.docType, "WARRANTY DEED");
+  assert.equal(s.pages, 3);
+  assert.equal(s.recordedDate, "2021-03-10");
+  assert.equal(s.instrumentDate, "2021-01-15");
+  assert.equal(s.bookVolumePage, null);
+  assert.equal(s.parties.length, 4);
+  assert.deepEqual(s.parties[0], { name: "DOE JOHN CO TRUSTEE OF THE RICHARD DOE ESTATE TRUST", role: "GRANTOR" });
+  assert.equal(s.parties[3]!.role, "GRANTEE");
+  // Full text from the link title, not the truncated "REEVES..." label.
+  assert.equal(s.legalDescriptions[0], "AN UNDIVIDED ONE-THIRD INTEREST IN SECTIONS 23 26 27 28 35 AND 48 BLOCK 58 PUBLIC SCHOOL LAND REEVES COUNTY TEXAS");
+  assert.equal(s.legalDescriptions.length, 3);
+  assert.deepEqual(s.marginalReferences, []);
+});
+
+test("True Prodigy detail page parses labelled fields and land acres", () => {
+  const md = [
+    "### General Info", "#### Account", "Property ID:", "", "569619", "", "Geographic ID:", "", "1-81-289025", "", "Tax Office ID:", "", "Type:", "", "MN",
+    "", "Agent:", "", "Legal Description:", "", "AB 5041 PSL BLK 57 SEC 40", "", "Property Use:", "", "#### Owner", "", "Name:", "", "DOE JOHN TR", "",
+    "Secondary Name:", "", "Mailing Address:", "", "1 MAIN ST LUBBOCK TX", "", "Owner ID:", "", "723730", "",
+    "### Land", "", "| Land | Description | Acres | SQFT | Market Value | Special Use Value |", "| --- | --- | --- | --- | --- | --- |",
+    "| 1 | RANGE | 320.5 | 0 | 100 | 10 |", "| 2 | RANGE | 10 | 0 | 5 | 1 |",
+  ].join("\n");
+  const d = parseTrueProdigyDetail(md);
+  assert.equal(d.propertyId, "569619");
+  assert.equal(d.type, "MN");
+  assert.equal(d.legalDescription, "AB 5041 PSL BLK 57 SEC 40");
+  assert.equal(d.ownerName, "DOE JOHN TR");
+  assert.equal(d.ownerId, "723730");
+  assert.equal(d.mailingAddress, "1 MAIN ST LUBBOCK TX");
+  assert.equal(d.acres, 330.5);
+});
+
+test("tract match reads section lists, blocks and abstracts", () => {
+  const req = { section: "26", block: "58", abstractNumber: undefined };
+  assert.equal(tractMatch("AN UNDIVIDED ONE-THIRD INTEREST IN SECTIONS 23 26 27 28 35 AND 48 BLOCK 58 PUBLIC SCHOOL LAND", req), "match");
+  assert.equal(tractMatch("Survey- Name: PSL Section: 26 Block: 58", req), "match");
+  assert.equal(tractMatch("SEC 10 BLK C18 PSL", req), "other");
+  assert.equal(tractMatch("MULTIPLE PROPERTIES SEE INSTRUMENT", req), "unknown");
+  assert.equal(tractMatch("ABST NO. 4386, SVY PSL", { abstractNumber: "4386" }), "match");
+  assert.equal(tractMatch("SEC 10 BLK C18", {}), "unknown");
+});
+
+test("document categories", () => {
+  assert.equal(docCategory("DEED OF TRUST"), "lien");
+  assert.equal(docCategory("PL/ROWA"), "easement");
+  assert.equal(docCategory("SURF/LSE"), "easement");
+  assert.equal(docCategory("SPECIAL WARRANTY DEED"), "conveyance");
+  assert.equal(docCategory("CC/LWT"), "probate");
+  assert.equal(docCategory("OIL AND GAS LEASE"), "lease");
+});
+
+test("selection drops other tracts and legal-only name hits, ranks easements and deeds first", () => {
+  const base: InstrumentRecord = {
+    ref: "INST-1", county: "reeves", source: "s", sourceUrl: "u", searchedName: "DOE", grantors: [], grantees: [], partiesTruncated: false,
+    docType: "WARRANTY DEED", recordedDate: "2000-01-01", docNumber: "1", bookVolumePage: null, legalDescription: "SEC 26 BLK 58",
+    legalTruncated: false, isProbateRelated: false, nameMatch: "party", documentId: "1", documentUrl: "https://x/doc/1", extractionMethod: "table-parse",
+  };
+  const rows: InstrumentRecord[] = [
+    { ...base, ref: "INST-1", docType: "OIL AND GAS LEASE" },
+    { ...base, ref: "INST-2", docType: "RIGHT OF WAY" },
+    { ...base, ref: "INST-3", legalDescription: "SEC 10 BLK 57" },
+    { ...base, ref: "INST-4", legalDescription: "SEE INSTRUMENT", nameMatch: "legal-only" },
+    { ...base, ref: "INST-5", documentUrl: null },
+  ];
+  const req = TitleExamRequest.parse({ county: "reeves", ownerNames: ["DOE"], section: "26", block: "58", maxDocumentsToRead: 10 });
+  const { selected } = selectDocuments(rows, req);
+  assert.deepEqual(selected.map((s) => s.instrument.ref), ["INST-2", "INST-1"]);
+});
+
+test("cropPng crops to the viewer rectangle", () => {
+  const src = new PNG({ width: 800, height: 600 });
+  const out = PNG.sync.read(cropPng(PNG.sync.write(src), { x: 100, y: 50, width: 400, height: 500 }));
+  assert.equal(out.width, 400);
+  assert.equal(out.height, 500);
 });

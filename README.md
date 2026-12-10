@@ -7,11 +7,20 @@ The report is a **reference for ordering title insurance**. It is not a title op
 ## How it works
 
 ```
-request ──► 1. CAD search ──► 2. Clerk index search ──► 3. Probate sources ──► 4. Claude analysis ──► report (JSON + Markdown)
-            (owner, IDs,       (each owner name + CAD      ("NAME ESTATE" index      (structured output,
-             abstract)          owners found in step 1)     search; court portals     every finding cites
-                                                            listed for manual work)   CAD-n / INST-n refs)
+request ──► 1. CAD search ──► 2. Clerk index search ──► 3. Probate sources ──► 4. Document review ──► 5. Claude analysis ──► report
+            (owner, IDs,       (each owner name + CAD      ("NAME ESTATE" index      (open the most          (structured output,
+             abstract)          owners found in step 1)     search; court portals     relevant instruments,   every finding cites
+                                                            listed for manual work)   read their pages)       CAD-n / INST-n refs)
 ```
+
+**Document review (step 4, PublicSearch counties: Midland, Reeves).** The index alone cannot show reservations, exceptions or easement terms, so the agent opens the most relevant instruments on the clerk site:
+
+* **Selection** (`src/documents/select.ts`). Index entries are ranked by type (conveyances and easements/ROW first, then probate, liens, other, leases) and by whether the legal description names the subject tract (`section` + `block`, or `abstractNumber`). Entries whose legal names a different tract are skipped, as are entries where the searched name matched only a legal description (a survey name). The top `maxDocumentsToRead` are opened.
+* **Summary panel.** Full party list with roles (the index truncates it), instrument date, page count, every legal description line and marginal references. One scrape per instrument.
+* **Page images.** The free, watermarked preview pages, captured from the site's viewer (one scrape per instrument) and cropped to the page. Nothing is purchased.
+* **Claude abstract** (`src/documents/read.ts`). Claude reads the pages and returns interest conveyed, full legal descriptions, reservations, exceptions, easements (holder, purpose, location, width, term), liens, probate facts and cited prior recordings, each with page numbers and a legibility rating.
+
+The report then has an **Easements and Rights-of-Way** section (each marked `instrument-read` or `index-only`) and an appendix of the instruments reviewed.
 
 * **Fixed workflow, not an open-ended agent.** The code decides what to search and in what order, so each run can be repeated and every row traces back to a source URL. Claude does the judgment work: tract matching, chain building, curative calls.
 * **Two extraction methods**, chosen per source:
@@ -103,8 +112,11 @@ Request body (`TitleExamRequest` in `src/types.ts`). You must give at least one 
   "section": "44",
   "grossAcres": 640,
   "projectPurpose": "Pipeline ROW",
-  "maxInstrumentsPerName": 300,
-  "skipBrowserSources": false
+  "maxInstrumentsPerName": 1000,
+  "skipBrowserSources": false,
+  "readDocuments": true,
+  "maxDocumentsToRead": 40,
+  "maxPagesPerDocument": 12
 }
 ```
 
@@ -117,13 +129,14 @@ Request body (`TitleExamRequest` in `src/types.ts`). You must give at least one 
 
 ## Cost and run time
 
-* Firecrawl: about one scrape per CAD query and per 100 index rows. Each browser-agent source is capped at `FIRECRAWL_AGENT_MAX_CREDITS`.
-* Claude: one `claude-opus-5-5` call at `high` effort. A few hundred index rows is roughly 20–60K input tokens.
+* Firecrawl: about one scrape per CAD query and per 100 index rows, one per CAD account re-read for blank fields (Reeves), and two per instrument reviewed. Each browser-agent source is capped at `FIRECRAWL_AGENT_MAX_CREDITS`.
+* Claude: one `claude-opus-5-5` call per instrument read (page images, roughly 1,500 input tokens per page) plus one analysis call at `high` effort. A few hundred index rows is roughly 20–60K input tokens.
+* Time: each instrument takes about a minute (two scrapes plus the Claude read), three at a time. Document review stops opening new instruments after `DOC_REVIEW_TIME_BUDGET_MS` (default 9 minutes) so the whole job fits Netlify's 15-minute background limit; the rest are listed as not opened. Tune `DOC_REVIEW_CONCURRENCY` (default 3) to your Firecrawl plan's browser limit.
 * Typical run: 2–8 minutes, mostly scraping and the agent sources. A very common surname can return thousands of index rows, so search with full names (`LASTNAME FIRSTNAME`) and keep `maxInstrumentsPerName` modest.
 
 ## Known limits
 
-* **Index only.** The agent does not open or OCR instrument images (most clerk sites charge for copies). Exceptions in deeds, metes and bounds, and exact reservations come only from the instruments.
+* **Document review is partial.** Only the top `maxDocumentsToRead` instruments are read, only in PublicSearch counties, and from watermarked previews; poor scans and old handwritten instruments read badly (see each abstract's legibility). Loving County instruments are index-only. Certified copies are still needed for the title company.
 * **Name-based clerk search.** PublicSearch quick search matches grantor/grantee names, doc types and doc numbers, not legal descriptions. Instruments under an owner name the agent does not know about are missed. Every CAD owner found is searched automatically (up to 5).
 * **Truncated index rows.** When the index shows "+N more" parties or tracts, the report says so. Read the instrument for the full list.
 * **Site changes.** County vendors change software. If a source starts returning `empty`, check the site and update `src/counties.ts` or the adapter.
@@ -140,7 +153,13 @@ src/
   adapters/
     pandaiCad.ts            Pritchard & Abbott CAD sites (Loving)
     publicSearchClerk.ts    Kofile PublicSearch clerk indexes (Midland, Reeves)
+    publicSearchDocument.ts PublicSearch document summary panel + page capture
+    trueProdigyDetail.ts    True Prodigy CAD detail pages (fills blanks left by the agent)
     browserAgent.ts         Firecrawl agent for True Prodigy CADs and Tyler EagleWeb
+  documents/
+    select.ts               which instruments to open (type + tract match)
+    read.ts                 Claude abstract of an instrument's page images
+    review.ts               document review stage with time budget
   collect.ts                orchestration, dedupe, record refs
   analyze.ts                Claude structured-output analysis + citation check
   report.ts                 Markdown report rendering

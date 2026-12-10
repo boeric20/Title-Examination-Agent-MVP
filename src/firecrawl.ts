@@ -31,6 +31,17 @@ export async function scrapeMarkdown(url: string, waitForMs = 5000): Promise<str
   return doc.markdown ?? "";
 }
 
+/** Scrape a page and return both markdown and the raw HTML (for IDs the markdown drops). */
+export async function scrapeMarkdownAndHtml(url: string, waitForMs = 5000): Promise<{ markdown: string; rawHtml: string }> {
+  const doc = await firecrawl().scrape(url, {
+    formats: ["markdown", "rawHtml"],
+    onlyMainContent: false,
+    waitFor: waitForMs,
+    maxAge: 0,
+  });
+  return { markdown: doc.markdown ?? "", rawHtml: doc.rawHtml ?? "" };
+}
+
 /**
  * Scrape a page, then run `script` in it after `waitMs` and return both the
  * page markdown and the script's return value (null if it returned nothing).

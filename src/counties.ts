@@ -22,6 +22,12 @@ export type CadSource =
       searchUrl: string;
       hint: string;
       verified: string;
+      /**
+       * Account detail pages with a stable URL. When set, accounts the agent
+       * returned with blank fields are re-read from their detail page.
+       * `{id}` and `{year}` are filled in.
+       */
+      detailPage?: { kind: "true-prodigy"; urlTemplate: string };
     };
 
 export type ClerkSource =
@@ -102,6 +108,7 @@ export const COUNTIES: Record<CountyId, CountyConfig> = {
         "Type the owner name, property ID or legal description into the 'Compound Text Search' box and run the search. " +
         "Results appear in a grid with PropID, GEO ID, Owner Name, Mailing Address and Legal Description.",
       verified: "Search grid loads (True Prodigy); results require browser interaction.",
+      detailPage: { kind: "true-prodigy", urlTemplate: "https://www.reeves-cad.org/property-detail/{id}/{year}" },
     },
     clerk: {
       kind: "publicsearch",
@@ -157,7 +164,8 @@ export const PROBATE_DOC_PATTERNS: RegExp[] = [
   /TESTAMENT/i,
   /MUNIMENT/i,
   /LETTERS/i,
-  /\bESTATE\b/i,
+  // "Estate of", "X Estate", but not "Real Estate" or a trust named "... Estate Trust".
+  /(?<!REAL\s)\bESTATE\b(?!\s+(?:OF\s+THE\s+)?TRUST)/i,
   /EXECUT(OR|RIX)/i,
   /ADMINISTRAT/i,
   /DEATH/i,
@@ -170,4 +178,15 @@ export const PROBATE_DOC_PATTERNS: RegExp[] = [
 export function isProbateRelated(docType: string | null, parties: string[]): boolean {
   const haystack = [docType ?? "", ...parties].join(" | ");
   return PROBATE_DOC_PATTERNS.some((re) => re.test(haystack));
+}
+
+/**
+ * Whether every word of the searched name appears among the parties. Quick
+ * searches also match legal descriptions, so "BURCHARD" can hit an instrument
+ * on the "A B Burchard Survey" that no Burchard signed.
+ */
+export function nameMatchesParties(searched: string, parties: string[]): "party" | "legal-only" {
+  const text = ` ${parties.join(" ").toUpperCase().replace(/[^A-Z0-9]+/g, " ")} `;
+  const words = searched.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  return words.every((w) => text.includes(` ${w} `)) ? "party" : "legal-only";
 }

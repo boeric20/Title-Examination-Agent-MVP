@@ -40,6 +40,7 @@ test("collectRecords for Reeves: clerk index via PublicSearch, CAD skipped when 
     chainOfTitle: [],
     probateAndHeirship: [],
     encumbrancesAndBurdens: [],
+    easements: [],
     reservationsAndSeverances: [],
     cadVsRecordDiscrepancies: [],
     curativeRequirements: [],

@@ -25,10 +25,16 @@ export const TitleExamRequest = z
     grossAcres: z.number().positive().optional(),
     /** Purpose shown in the report header, e.g. "pipeline ROW", "pad site", "SWD facility". */
     projectPurpose: z.string().max(200).optional(),
-    /** Upper bound on clerk index rows pulled per searched name (default 300). */
-    maxInstrumentsPerName: z.number().int().min(50).max(2000).default(300),
+    /** Upper bound on clerk index rows pulled per searched name (default 1000). */
+    maxInstrumentsPerName: z.number().int().min(50).max(3000).default(1000),
     /** Skip the Firecrawl agent runs (browser-driven sources). Cheaper, but less coverage. */
     skipBrowserSources: z.boolean().default(false),
+    /** Open and read recorded instruments (summary panel + page images). PublicSearch counties only. */
+    readDocuments: z.boolean().default(true),
+    /** Most instruments to read page by page; the rest are reviewed from the index only. */
+    maxDocumentsToRead: z.number().int().min(0).max(200).default(40),
+    /** Pages read per instrument; longer instruments are flagged as partly read. */
+    maxPagesPerDocument: z.number().int().min(1).max(15).default(12),
   })
   .refine(
     (r) => r.ownerNames.length > 0 || r.cadPropertyIds.length > 0 || r.abstractNumber !== undefined,
@@ -78,7 +84,73 @@ export interface InstrumentRecord {
   /** True when the index lists more tracts than it shows ("+N, and N more"). */
   legalTruncated: boolean;
   isProbateRelated: boolean;
+  /** "legal-only": the searched name matched the legal description (e.g. a survey name), not a party. */
+  nameMatch: "party" | "legal-only" | "unknown";
+  /** Clerk site's internal document ID, when the index exposes one. */
+  documentId: string | null;
+  documentUrl: string | null;
   extractionMethod: "table-parse" | "firecrawl-agent";
+}
+
+/** Facts read from a recorded instrument's page images. Schema sent to Claude. */
+const PageCite = z.array(z.number().int()).describe("Page numbers (1-based) where this appears.");
+export const DocumentAbstract = z.object({
+  instrumentType: z.string().describe("As titled on the instrument, e.g. 'Special Warranty Deed', 'Pipeline Right-of-Way Agreement'."),
+  instrumentDate: z.string().nullable(),
+  grantors: z.array(z.string()),
+  grantees: z.array(z.string()),
+  consideration: z.string().nullable(),
+  interestConveyed: z.string().describe("What passed: fee surface, undivided 1/3, minerals only, easement, lease, lien, etc."),
+  legalDescriptions: z.array(
+    z.object({ text: z.string().describe("Legal description as written, abbreviations kept."), acres: z.number().nullable(), pages: PageCite }),
+  ),
+  reservations: z.array(z.object({ text: z.string(), pages: PageCite })).describe("Interests the grantor kept: minerals, royalty, NPRI, easements, life estate."),
+  exceptions: z.array(z.object({ text: z.string(), pages: PageCite })).describe("Exceptions to conveyance or warranty, including references to prior instruments."),
+  easements: z.array(
+    z.object({
+      holder: z.string().nullable(),
+      purpose: z.string().describe("Pipeline, road, power line, water line, etc."),
+      location: z.string().nullable().describe("Where on the tract, as described (centerline, strip, section reference)."),
+      width: z.string().nullable(),
+      term: z.string().nullable().describe("Perpetual, term of years, while in use, etc."),
+      createdByThisInstrument: z.boolean().describe("True if this instrument grants the easement; false if it only mentions an existing one."),
+      pages: PageCite,
+    }),
+  ),
+  referencedInstruments: z.array(z.string()).describe("Prior recordings cited (volume/page or document number), as written."),
+  liens: z.array(z.object({ text: z.string(), pages: PageCite })).describe("Debts, vendor's liens, deeds of trust, and releases."),
+  probateFacts: z.array(z.object({ text: z.string(), pages: PageCite })).describe("Decedents, heirs, executors, probate cause numbers, recitals of death."),
+  legibility: z.enum(["good", "partial", "poor"]),
+  notes: z.string().describe("Anything a title examiner should know that does not fit above. Say which pages were hard to read."),
+});
+export type DocumentAbstract = z.infer<typeof DocumentAbstract>;
+
+/** The clerk site's summary panel for one instrument (text, no images). */
+export interface DocumentSummary {
+  docType: string | null;
+  pages: number | null;
+  recordedDate: string | null;
+  instrumentDate: string | null;
+  consideration: string | null;
+  bookVolumePage: string | null;
+  parties: Array<{ name: string; role: string }>;
+  legalDescriptions: string[];
+  marginalReferences: string[];
+  remarks: string[];
+}
+
+/** One instrument opened and (optionally) read page by page. */
+export interface DocumentReview {
+  /** INST-n ref of the index entry this review belongs to. */
+  ref: string;
+  docNumber: string | null;
+  documentUrl: string;
+  selectedBecause: string;
+  summary: DocumentSummary | null;
+  pagesRead: number;
+  pagesTotal: number | null;
+  abstract: DocumentAbstract | null;
+  error?: string;
 }
 
 export interface SourceAttempt {
@@ -95,6 +167,8 @@ export interface CollectedRecords {
   request: TitleExamRequest;
   parcels: ParcelRecord[];
   instruments: InstrumentRecord[];
+  /** Instruments opened on the clerk site (filled by the document review stage). */
+  documents: DocumentReview[];
   attempts: SourceAttempt[];
   collectedAt: string;
 }
@@ -165,6 +239,24 @@ export const OwnershipReport = z.object({
       sourceRefs: z.array(z.string()),
     }),
   ),
+  easements: z
+    .array(
+      z.object({
+        holder: z.string().nullable(),
+        purpose: z.string(),
+        location: z.string().nullable(),
+        width: z.string().nullable(),
+        term: z.string().nullable(),
+        recording: z.string().nullable().describe("Doc number and/or volume/page."),
+        date: z.string().nullable(),
+        affectsSubjectTract: z.enum(["yes", "possible", "unknown"]),
+        status: z.enum(["active", "released", "unknown"]),
+        basis: z.enum(["instrument-read", "index-only"]).describe("instrument-read if the facts come from a document abstract."),
+        note: z.string(),
+        sourceRefs: z.array(z.string()),
+      }),
+    )
+    .describe("Every easement, right-of-way and surface use agreement found, recorded or referenced. Also list them in encumbrancesAndBurdens only if they carry a lien."),
   reservationsAndSeverances: z.array(
     z.object({
       description: z.string(),
