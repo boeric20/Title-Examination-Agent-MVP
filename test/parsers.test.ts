@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { parsePandaiResults, pandaiSearchUrl } from "../src/adapters/pandaiCad.js";
-import { parsePublicSearchResults, publicSearchUrl } from "../src/adapters/publicSearchClerk.js";
+import { pandaiTotal, parsePandaiJsonRows, parsePandaiResults, pandaiSearchUrl } from "../src/adapters/pandaiCad.js";
+import { blankIfPlaceholder, parsePublicSearchResults, publicSearchUrl } from "../src/adapters/publicSearchClerk.js";
 import { COUNTIES, isProbateRelated } from "../src/counties.js";
 import { cleanCell, splitParties, splitRow, toIsoDate, totalResults } from "../src/parse/markdownTable.js";
 
@@ -86,4 +86,32 @@ test("isProbateRelated", () => {
   assert.equal(isProbateRelated("AFFIDAVIT OF HEIRSHIP", []), true);
   assert.equal(isProbateRelated("WARRANTY DEED", ["DOE JOHN ESTATE OF"]), true);
   assert.equal(isProbateRelated("OIL AND GAS LEASE", ["DOE JOHN"]), false);
+});
+
+test("blankIfPlaceholder", () => {
+  assert.equal(blankIfPlaceholder("--/--/--"), null);
+  assert.equal(blankIfPlaceholder("OPR/1410/567"), "OPR/1410/567");
+});
+
+test("pandaiTotal reads the DataTables entry count", () => {
+  assert.equal(pandaiTotal("Showing 1 to 100 of 379 entries"), 379);
+  assert.equal(pandaiTotal("no table"), null);
+});
+
+test("Pritchard & Abbott JSON rows map to parcels and dedupe", () => {
+  const src = COUNTIES.loving.cad;
+  if (src.kind !== "pandai") throw new Error("expected pandai");
+  const row = {
+    parcelId: "460", ownershipId: "787", sequence: 2, ownerId: "R100002", name: "ROE MINERALS  LLC",
+    mailingAddress: "1 MAIN ST   OKLAHOMA CITY OK 73102 ", account: "03000-02600-02200-000000",
+    propertyTypeDescription: "Real", legal1: "AB 1122 BLK C-26 SEC 22 PSL", abstractNumber: "760",
+    abstractSubdiv: "PSL", acres: 160, marketValue: 800,
+  };
+  const rows = parsePandaiJsonRows([row, { ...row }], "loving", src, "https://x", 2026);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.ownerName, "ROE MINERALS LLC");
+  assert.equal(rows[0]!.mailingAddress, "1 MAIN ST OKLAHOMA CITY OK 73102");
+  assert.equal(rows[0]!.abstractNumber, "1122");
+  assert.equal(rows[0]!.acres, 160);
+  assert.equal(rows[0]!.detailUrl, "http://www.lovingcad.org/Home/Details?parcelId=460&ownershipId=787");
 });

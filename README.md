@@ -27,13 +27,13 @@ request ──► 1. CAD search ──► 2. Clerk index search ──► 3. Pro
 | Midland | County Clerk Official Public Records | midland.tx.publicsearch.us | table-parse | Search, parsing and limit/offset paging confirmed |
 | Reeves | Reeves County Appraisal District | reeves-cad.org/property-search | firecrawl-agent | Search grid loads (True Prodigy) |
 | Reeves | County Clerk Official Public Records | reeves.tx.publicsearch.us | table-parse | Search and parsing confirmed |
-| Loving | Loving County Appraisal District | lovingcad.org | table-parse | Keyword search and parsing confirmed |
+| Loving | Loving County Appraisal District | lovingcad.org | table-parse | Live-tested. All result pages pulled in one scrape (379 of 379 accounts) |
 | Loving | County & District Clerk (Tyler EagleWeb) | lovingtx.countygovernmentrecords.com | firecrawl-agent | Disclaimer gate. Index is behind a cookie session |
 | All | Court/probate dockets | re:SearchTX, Reeves LGS portal, Midland clerk court search | manual | Login required. Listed in the report for manual follow-up |
 
 **Probate coverage.** In Texas, affidavits of heirship, probated wills and muniments of title are usually recorded in the Official Public Records. The agent finds them by flagging probate-type instruments in the clerk index and by running an extra `"<NAME> ESTATE"` search. Court probate dockets need a login on every portal found, so the agent does not scrape them. They are listed in each report as sources to search by hand.
 
-**Not yet tested end to end.** This environment has no Firecrawl or Anthropic keys. The table parsers were run on real pages scraped during development (Loving CAD, Midland clerk), and the unit tests use anonymized copies of those page formats. The `firecrawl-agent` sources (Midland CAD, Reeves CAD, Loving clerk) have not been run.
+**Partly tested.** Live scrape-only runs (`scripts/collect-only.ts`) passed for Loving CAD (full paging, 379 of 379 accounts) and the Reeves clerk index (results checked against the site). The Midland clerk uses the same PublicSearch adapter as Reeves. Not yet run: the `firecrawl-agent` sources (Midland CAD, Reeves CAD, Loving clerk) and the Claude analysis step.
 
 ## Setup
 

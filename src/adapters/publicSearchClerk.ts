@@ -8,6 +8,11 @@ export type InstrumentDraft = Omit<InstrumentRecord, "ref">;
 
 const PAGE_LIMIT = 100;
 
+/** PublicSearch shows "--/--/--" when an instrument has no book/volume/page. */
+export function blankIfPlaceholder(value: string | null): string | null {
+  return value && /[A-Z0-9]/i.test(value) ? value : null;
+}
+
 export function publicSearchUrl(source: PublicSearchSource, searchValue: string, offset: number): string {
   const params = new URLSearchParams({
     department: "RP", // Real Property / Official Public Records
@@ -50,7 +55,7 @@ export function parsePublicSearchResults(
       docType,
       recordedDate: toIsoDate(cell(table, row, "Recorded Date")),
       docNumber,
-      bookVolumePage: cell(table, row, "Book/Volume/Page"),
+      bookVolumePage: blankIfPlaceholder(cell(table, row, "Book/Volume/Page")),
       legalDescription: legal.names[0] ?? null,
       legalTruncated: legal.truncated,
       isProbateRelated: isProbateRelated(docType, [...grantor.names, ...grantee.names]),

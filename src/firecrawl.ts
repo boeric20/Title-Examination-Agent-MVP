@@ -32,6 +32,28 @@ export async function scrapeMarkdown(url: string, waitForMs = 5000): Promise<str
 }
 
 /**
+ * Scrape a page, then run `script` in it after `waitMs` and return both the
+ * page markdown and the script's return value (null if it returned nothing).
+ */
+export async function scrapeWithScript(
+  url: string,
+  waitMs: number,
+  script: string,
+): Promise<{ markdown: string; scriptResult: unknown }> {
+  const doc = await firecrawl().scrape(url, {
+    formats: ["markdown"],
+    onlyMainContent: false,
+    maxAge: 0,
+    actions: [
+      { type: "wait", milliseconds: waitMs },
+      { type: "executeJavascript", script },
+    ],
+  });
+  const returns = (doc.actions as { javascriptReturns?: Array<{ value?: unknown }> } | undefined)?.javascriptReturns;
+  return { markdown: doc.markdown ?? "", scriptResult: returns?.[0]?.value ?? null };
+}
+
+/**
  * Run a Firecrawl agent against one site to drive a search form the code
  * cannot reach by URL (JavaScript apps, disclaimer gates). The agent is
  * confined to the given URL's site and returns data shaped by `schema`.
