@@ -54,6 +54,15 @@ export async function scrapeWithScript(
 }
 
 /**
+ * Firecrawl's schema validator rejects zod's default draft 2020-12 `$schema`
+ * marker, so export as draft-07 and drop the marker.
+ */
+export function agentJsonSchema(schema: z.ZodType): Record<string, unknown> {
+  const { $schema: _ignored, ...rest } = z.toJSONSchema(schema, { target: "draft-7" }) as Record<string, unknown>;
+  return rest;
+}
+
+/**
  * Run a Firecrawl agent against one site to drive a search form the code
  * cannot reach by URL (JavaScript apps, disclaimer gates). The agent is
  * confined to the given URL's site and returns data shaped by `schema`.
@@ -69,7 +78,7 @@ export async function runBrowserAgent<T extends z.ZodType>(args: {
     urls: [args.url],
     strictConstrainToURLs: true,
     prompt: args.prompt,
-    schema: z.toJSONSchema(args.schema) as Record<string, unknown>,
+    schema: agentJsonSchema(args.schema),
     maxCredits,
     timeout: 600, // seconds; leaves headroom inside Netlify's 15 minute background limit
     pollInterval: 5,

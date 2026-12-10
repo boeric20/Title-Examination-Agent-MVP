@@ -115,3 +115,11 @@ test("Pritchard & Abbott JSON rows map to parcels and dedupe", () => {
   assert.equal(rows[0]!.acres, 160);
   assert.equal(rows[0]!.detailUrl, "http://www.lovingcad.org/Home/Details?parcelId=460&ownershipId=787");
 });
+
+test("agent JSON schema has no $schema marker", async () => {
+  const { agentJsonSchema } = await import("../src/firecrawl.js");
+  const { z } = await import("zod");
+  const out = agentJsonSchema(z.object({ a: z.string().nullable() }));
+  assert.equal("$schema" in out, false);
+  assert.equal(out.type, "object");
+});
