@@ -27,6 +27,22 @@ export function publicSearchUrl(source: PublicSearchSource, searchValue: string,
 }
 
 /**
+ * Advanced search on the legal description field. Words are matched
+ * individually (all must appear), so "SEC 26 BLK 58" also returns other
+ * surveys' Block 58 and multi-tract legals; the caller filters.
+ */
+export function publicSearchLegalUrl(source: PublicSearchSource, legalDescription: string, offset: number): string {
+  const params = new URLSearchParams({
+    department: "RP",
+    limit: String(PAGE_LIMIT),
+    offset: String(offset),
+    searchType: "advancedSearch",
+    legalDescription,
+  });
+  return `${source.baseUrl}/results?${params.toString()}`;
+}
+
+/**
  * Internal document IDs of the result rows, in row order. Each row has a
  * checkbox labelled "Document 96891336, not selected".
  */
@@ -89,23 +105,31 @@ export function parsePublicSearchResults(
   return out;
 }
 
-/** Search the grantor/grantee index for one name, paging until done or `maxRows`. */
+/**
+ * Search the index for one name (quick search) or one legal description
+ * query (mode "legal"), paging until done or `maxRows`.
+ */
 export async function searchPublicSearch(
   county: CountyId,
   source: PublicSearchSource,
   searchValue: string,
   maxRows: number,
+  mode: "name" | "legal" = "name",
 ): Promise<{ instruments: InstrumentDraft[]; attempts: SourceAttempt[] }> {
+  const urlFor = (offset: number) =>
+    mode === "legal" ? publicSearchLegalUrl(source, searchValue, offset) : publicSearchUrl(source, searchValue, offset);
+  const label = mode === "legal" ? `legal: ${searchValue}` : searchValue;
   const instruments: InstrumentDraft[] = [];
   const attempts: SourceAttempt[] = [];
   let total: number | null = null;
 
   for (let offset = 0; offset < maxRows; offset += PAGE_LIMIT) {
-    const url = publicSearchUrl(source, searchValue, offset);
+    const url = urlFor(offset);
     try {
       const { markdown: md, rawHtml } = await scrapeMarkdownAndHtml(url, 5000);
       total ??= totalResults(md);
-      const rows = parsePublicSearchResults(md, county, source, url, searchValue, publicSearchDocumentIds(rawHtml));
+      const rows = parsePublicSearchResults(md, county, source, url, label, publicSearchDocumentIds(rawHtml));
+      if (mode === "legal") for (const r of rows) r.nameMatch = "tract-search";
       instruments.push(...rows);
       if (rows.length < PAGE_LIMIT || (total !== null && offset + PAGE_LIMIT >= total)) break;
     } catch (err) {
@@ -117,13 +141,13 @@ export async function searchPublicSearch(
   const capped = total !== null && total > instruments.length;
   attempts.push({
     source: source.name,
-    url: publicSearchUrl(source, searchValue, 0),
+    url: urlFor(0),
     kind: "clerk",
-    query: searchValue,
+    query: label,
     status: instruments.length ? "ok" : "empty",
     rows: instruments.length,
     note: capped
-      ? `Index reports ${total} hits; pulled ${instruments.length}. Raise maxInstrumentsPerName or use a fuller name.`
+      ? `Index reports ${total} hits; pulled ${instruments.length}. Raise maxInstrumentsPerName${mode === "legal" ? "" : " or use a fuller name"}.`
       : undefined,
   });
   return { instruments, attempts };

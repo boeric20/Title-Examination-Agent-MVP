@@ -40,8 +40,38 @@ function blockNumbers(legal: string): string[] {
 }
 
 function abstractNumbers(legal: string): string[] {
-  return [...legal.matchAll(/\b(?:AB(?:ST(?:RACT)?)?\.?\s*(?:NO\.?)?|A-)\s*:?\s*0*(\d+)\b/gi)].map((m) => m[1]!);
+  return [...legal.matchAll(/\b(?:AB(?:ST(?:RACT)?)?\.?\s*(?:NO\.?)?\s*-?|A-)\s*:?\s*0*(\d+)\b/gi)].map((m) => m[1]!);
 }
+
+/**
+ * Common Permian survey names and their index spellings. Block numbers repeat
+ * across surveys (PSL Block 58 and T&P Block 58 are different land), so a
+ * legal that names a different survey is not the subject tract.
+ */
+const SURVEYS: Array<{ key: string; re: RegExp }> = [
+  { key: "PSL", re: /\bPSL\b|PUBLIC SCHOOL LAND/i },
+  { key: "T&P", re: /\bT\s*&\s*P\b|T&PRR|T&P\s*RR|TEXAS\s*(&|AND)\s*PACIFIC/i },
+  { key: "H&GN", re: /\bH\s*&\s*G\s*N\b|HOUSTON\s*(&|AND)\s*GREAT\s*NORTHERN/i },
+  { key: "GC&SF", re: /\bGC\s*&\s*SF\b|GULF,?\s*COLORADO/i },
+  { key: "T&STL", re: /\bT\s*&\s*ST\s*L\b/i },
+  { key: "CCSD&RGNG", re: /\bCCSD\b/i },
+  { key: "UNIVERSITY", re: /\bUNIVERSITY\s+LANDS?\b|\bUL\b/i },
+];
+
+export function surveyKey(text: string | undefined | null): string | null {
+  if (!text) return null;
+  return SURVEYS.find((s) => s.re.test(text))?.key ?? null;
+}
+
+/** True when the legal names a known survey and none of them is the subject's. */
+function surveyConflict(legal: string, subjectSurvey: string | undefined): boolean {
+  const want = surveyKey(subjectSurvey);
+  if (!want) return false;
+  const named = SURVEYS.filter((s) => s.re.test(legal)).map((s) => s.key);
+  return named.length > 0 && !named.includes(want);
+}
+
+const TOWNSHIP = /\b(?:TWP|TSP|TWNSHP|TOWNSHIP)\b|\bT-?\d+-?S\b/i;
 
 export type TractMatch = "match" | "unknown" | "other";
 
@@ -49,13 +79,22 @@ export type TractMatch = "match" | "unknown" | "other";
  * Whether an index legal description names the subject tract. Without a
  * subject tract in the request every entry is "unknown" (owner-wide search).
  */
-export function tractMatch(legal: string | null, req: Pick<TitleExamRequest, "section" | "block" | "abstractNumber">): TractMatch {
+export function tractMatch(
+  legal: string | null,
+  req: Pick<TitleExamRequest, "section" | "block" | "abstractNumber"> & { survey?: string },
+): TractMatch {
   const hasTract = Boolean(req.abstractNumber || (req.section && req.block));
   if (!hasTract) return "unknown";
   if (!legal || /SEE (INSTRUMENT|RECORD)|MULTIPLE/i.test(legal)) return "unknown";
 
+  // Abstract numbers are unique within a county, so they decide on their own.
   const abs = abstractNumbers(legal);
   if (req.abstractNumber && abs.includes(req.abstractNumber.replace(/^0+/, ""))) return "match";
+  // A legal that names only other abstracts is another tract.
+  if (req.abstractNumber && abs.length) return "other";
+  if (surveyConflict(legal, req.survey)) return "other";
+  // PSL blocks have no townships; "BLK 58 TWP 2" is railroad survey land.
+  if (surveyKey(req.survey) === "PSL" && TOWNSHIP.test(legal) && !surveyKey(legal)) return "other";
 
   const secs = sectionNumbers(legal);
   const blks = blockNumbers(legal);
@@ -67,6 +106,26 @@ export function tractMatch(legal: string | null, req: Pick<TitleExamRequest, "se
   // The legal names a tract, and it is not ours.
   if (abs.length || secs.length || blks.length) return "other";
   return "unknown";
+}
+
+/**
+ * Legal description queries for the clerk's advanced search. The index
+ * spells tracts many ways ("SEC 26 BLK 58 PSL", "SECTIONS 23, 26 ... BLOCK 58",
+ * "Survey- Name: PSL Section: 26 Block: 58", "ABST NO. 4385"), and the site
+ * matches whole words, so each spelling needs its own query.
+ */
+export function tractQueries(req: Pick<TitleExamRequest, "section" | "block" | "abstractNumber" | "survey">): string[] {
+  const q: string[] = [];
+  if (req.section && req.block) {
+    const s = req.section.trim();
+    const b = req.block.trim();
+    q.push(`SEC ${s} BLK ${b}`, `SECTION ${s} BLOCK ${b}`, `SECTIONS ${s} BLOCK ${b}`, `SECTION ${s} BLK ${b}`);
+    const sv = surveyKey(req.survey);
+    if (sv === "PSL") q.push(`${s} ${b} PSL`);
+    if (sv === "T&P") q.push(`${s} ${b} T&P`);
+  }
+  if (req.abstractNumber) q.push(req.abstractNumber.replace(/^0+/, ""));
+  return [...new Set(q)];
 }
 
 export interface DocSelection {

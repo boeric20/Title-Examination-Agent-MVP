@@ -3,6 +3,7 @@ import { searchPandaiCad, type ParcelDraft } from "./adapters/pandaiCad.js";
 import { searchPublicSearch, type InstrumentDraft } from "./adapters/publicSearchClerk.js";
 import { backfillFromDetailPages } from "./adapters/trueProdigyDetail.js";
 import { COUNTIES } from "./counties.js";
+import { tractMatch, tractQueries } from "./documents/select.js";
 import type { CollectedRecords, InstrumentRecord, ParcelRecord, SourceAttempt, TitleExamRequest } from "./types.js";
 
 export type ProgressFn = (message: string) => void | Promise<void>;
@@ -30,16 +31,23 @@ function followUpNames(parcels: ParcelDraft[], already: string[], limit: number)
   return out;
 }
 
-function dedupeInstruments(rows: InstrumentDraft[]): InstrumentDraft[] {
+const MATCH_RANK: Record<InstrumentDraft["nameMatch"], number> = { party: 3, "tract-search": 2, unknown: 1, "legal-only": 0 };
+
+export function dedupeInstruments(rows: InstrumentDraft[]): InstrumentDraft[] {
   const map = new Map<string, InstrumentDraft>();
   for (const r of rows) {
     const key = [r.docNumber, r.bookVolumePage, r.docType, r.recordedDate].join("|");
     const prev = map.get(key);
     if (!prev) {
-      map.set(key, r);
-    } else if (!prev.searchedName.includes(r.searchedName)) {
-      prev.searchedName = `${prev.searchedName}; ${r.searchedName}`;
+      map.set(key, { ...r });
+      continue;
     }
+    if (!prev.searchedName.includes(r.searchedName)) prev.searchedName = `${prev.searchedName}; ${r.searchedName}`;
+    // A party hit outranks a tract hit, which outranks legal-only or unknown.
+    if (MATCH_RANK[r.nameMatch] > MATCH_RANK[prev.nameMatch]) prev.nameMatch = r.nameMatch;
+    prev.documentId ??= r.documentId;
+    prev.documentUrl ??= r.documentUrl;
+    prev.legalDescription ??= r.legalDescription;
   }
   return [...map.values()];
 }
@@ -136,6 +144,31 @@ export async function collectRecords(req: TitleExamRequest, progress: ProgressFn
     instruments.push(...res.instruments);
     attempts.push(...res.attempts);
   }
+  /* 2b. Clerk index by the subject tract's legal description --------- */
+  // Catches easements, leases and conveyances filed under names we don't know.
+  const queries = req.tractSearch ? tractQueries(req) : [];
+  if (queries.length && county.clerk.kind === "publicsearch") {
+    for (const q of queries) {
+      await progress(`Searching ${county.clerk.name} by legal "${q}"`);
+      const res = await searchPublicSearch(req.county, county.clerk, q, req.maxInstrumentsPerName, "legal");
+      // The site matches words anywhere in the legal, so "SEC 26 BLK 58" also
+      // returns T&P Block 58 or Section 26 of another block. Keep only rows
+      // whose legal names the subject tract.
+      const kept = res.instruments.filter((r) => tractMatch(r.legalDescription, req) === "match");
+      instruments.push(...kept);
+      const dropped = res.instruments.length - kept.length;
+      attempts.push(
+        ...res.attempts.map((a) =>
+          a.status === "error"
+            ? a
+            : { ...a, rows: kept.length, note: [a.note, `${res.instruments.length} hits; kept ${kept.length} naming the subject tract, dropped ${dropped}.`].filter(Boolean).join(" ") },
+        ),
+      );
+    }
+  } else if (queries.length) {
+    attempts.push({ source: county.clerk.name, url: "searchUrl" in county.clerk ? county.clerk.searchUrl : "", kind: "clerk", query: queries.join("; "), status: "skipped", rows: 0, note: "Tract search is only built for PublicSearch clerk sites. Search the legal description by hand." });
+  }
+
   instruments = dedupeInstruments(instruments).sort(byRecordedDate);
 
   /* 3. Courts: listed for manual follow-up ---------------------------- */

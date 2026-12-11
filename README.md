@@ -13,6 +13,8 @@ request ──► 1. CAD search ──► 2. Clerk index search ──► 3. Pro
                                                             listed for manual work)   read their pages)       CAD-n / INST-n refs)
 ```
 
+**Tract search (step 2, PublicSearch counties: Midland, Reeves).** When the request has `section` + `block` or `abstractNumber`, the clerk index is also searched by legal description, so easements, leases and conveyances filed under names nobody gave the agent still show up. The site matches whole words, so the agent runs one query per common spelling (`SEC 26 BLK 58`, `SECTION 26 BLOCK 58`, `SECTIONS 26 BLOCK 58`, `SECTION 26 BLK 58`, `26 58 PSL` when the survey is PSL, and the abstract number). Each hit is kept only if its legal names the subject tract; a legal naming a different survey (T&P Block 58 when the subject is PSL Block 58) is dropped. Set `survey` so that check can run. Kept entries carry `nameMatch: "tract-search"`. Turn it off with `"tractSearch": false` or `--no-tract-search`.
+
 **Document review (step 4, PublicSearch counties: Midland, Reeves).** The index alone cannot show reservations, exceptions or easement terms, so the agent opens the most relevant instruments on the clerk site:
 
 * **Selection** (`src/documents/select.ts`). Index entries are ranked by type (conveyances and easements/ROW first, then probate, liens, other, leases) and by whether the legal description names the subject tract (`section` + `block`, or `abstractNumber`). Entries whose legal names a different tract are skipped, as are entries where the searched name matched only a legal description (a survey name). The top `maxDocumentsToRead` are opened.
@@ -99,7 +101,7 @@ Three functions in `netlify/functions/`. All three require `Authorization: Beare
 
 Job state is stored in Netlify Blobs (store `title-exams`).
 
-Request body (`TitleExamRequest` in `src/types.ts`). You must give at least one owner name, CAD property ID or abstract number:
+Request body (`TitleExamRequest` in `src/types.ts`). You must give at least one owner name, CAD property ID, abstract number, or section and block:
 
 ```json
 {
@@ -116,7 +118,8 @@ Request body (`TitleExamRequest` in `src/types.ts`). You must give at least one 
   "skipBrowserSources": false,
   "readDocuments": true,
   "maxDocumentsToRead": 40,
-  "maxPagesPerDocument": 12
+  "maxPagesPerDocument": 12,
+  "tractSearch": true
 }
 ```
 
@@ -129,7 +132,7 @@ Request body (`TitleExamRequest` in `src/types.ts`). You must give at least one 
 
 ## Cost and run time
 
-* Firecrawl: about one scrape per CAD query and per 100 index rows, one per CAD account re-read for blank fields (Reeves), and two per instrument reviewed. Each browser-agent source is capped at `FIRECRAWL_AGENT_MAX_CREDITS`.
+* Firecrawl: about one scrape per CAD query and per 100 index rows (tract search adds up to six queries), one per CAD account re-read for blank fields (Reeves), and two per instrument reviewed. Each browser-agent source is capped at `FIRECRAWL_AGENT_MAX_CREDITS`.
 * Claude: one `claude-opus-5-5` call per instrument read (page images, roughly 1,500 input tokens per page) plus one analysis call at `high` effort. A few hundred index rows is roughly 20–60K input tokens.
 * Time: each instrument takes about a minute (two scrapes plus the Claude read), three at a time. Document review stops opening new instruments once the job has run `JOB_TIME_LIMIT_MS` (default 14 minutes) minus `ANALYSIS_RESERVE_MS` (default 5 minutes), so the whole job fits Netlify's 15-minute background limit; the rest are listed as not opened. A test run on a common surname spent about 13 minutes on collection and capture alone, so on Netlify expect fewer instruments read than `maxDocumentsToRead` for broad searches. Tune `DOC_REVIEW_CONCURRENCY` (default 3) to your Firecrawl plan's browser limit.
 * Typical run: 2–8 minutes, mostly scraping and the agent sources. A very common surname can return thousands of index rows, so search with full names (`LASTNAME FIRSTNAME`) and keep `maxInstrumentsPerName` modest.
@@ -137,7 +140,7 @@ Request body (`TitleExamRequest` in `src/types.ts`). You must give at least one 
 ## Known limits
 
 * **Document review is partial.** Only the top `maxDocumentsToRead` instruments are read, only in PublicSearch counties, and from watermarked previews; poor scans and old handwritten instruments read badly (see each abstract's legibility). Loving County instruments are index-only. Certified copies are still needed for the title company.
-* **Name-based clerk search.** PublicSearch quick search matches grantor/grantee names, doc types and doc numbers, not legal descriptions. Instruments under an owner name the agent does not know about are missed. Every CAD owner found is searched automatically (up to 5).
+* **Clerk search coverage.** Name search covers the owners given plus up to 5 CAD owners. Tract search adds instruments whose index legal uses one of the spellings above; it misses instruments indexed with no legal, "SEE INSTRUMENT", metes and bounds only, or an unusual spelling. Loving County has no tract search.
 * **Truncated index rows.** When the index shows "+N more" parties or tracts, the report says so. Read the instrument for the full list.
 * **Site changes.** County vendors change software. If a source starts returning `empty`, check the site and update `src/counties.ts` or the adapter.
 * **Terms of use.** These are public-record sites, but check each site's terms before running at volume. Searches run one at a time, with no parallel hammering.

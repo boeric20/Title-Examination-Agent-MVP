@@ -20,6 +20,7 @@ How to work:
 - Compare CAD owners with the record chain and report every mismatch.
 - When the index shows "+N more" parties (more_parties) or tracts (more_tracts) and there is no document review for that instrument, say the full party list or legal description must be read from the instrument.
 - name_match "legal-only" means the searched name appeared only in the legal description (for example a survey name), not as a party.
+- name_match "tract-search" means the entry was found by searching the clerk index for the subject tract's legal description and its legal names the subject tract; the parties may be strangers to the searched owners (pipelines, operators, prior owners). Use these entries to find easements, leases and conveyances the name search missed, and say so in the basis.
 - Write curative requirements the way a title examiner would, specific enough to act on.
 
 Rules:

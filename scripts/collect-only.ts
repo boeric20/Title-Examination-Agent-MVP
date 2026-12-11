@@ -21,6 +21,8 @@ const { values } = parseArgs({
     "max-per-name": { type: "string" },
     "skip-browser": { type: "boolean", default: false },
     section: { type: "string" },
+    survey: { type: "string" },
+    "no-tract-search": { type: "boolean" },
     block: { type: "string" },
     /** Open the selected instruments and save page images (no Claude call). */
     "capture-docs": { type: "boolean", default: false },
@@ -36,6 +38,8 @@ const request = TitleExamRequest.parse({
   maxInstrumentsPerName: values["max-per-name"] ? Number(values["max-per-name"]) : undefined,
   skipBrowserSources: values["skip-browser"],
   section: values.section,
+  survey: values.survey,
+  tractSearch: !values["no-tract-search"],
   block: values.block,
   readDocuments: values["capture-docs"],
   maxDocumentsToRead: values["max-docs"] ? Number(values["max-docs"]) : undefined,

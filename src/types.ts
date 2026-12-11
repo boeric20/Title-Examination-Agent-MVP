@@ -27,6 +27,8 @@ export const TitleExamRequest = z
     projectPurpose: z.string().max(200).optional(),
     /** Upper bound on clerk index rows pulled per searched name (default 1000). */
     maxInstrumentsPerName: z.number().int().min(50).max(3000).default(1000),
+    /** Also search the clerk index by the subject tract's legal description (section/block, abstract). */
+    tractSearch: z.boolean().default(true),
     /** Skip the Firecrawl agent runs (browser-driven sources). Cheaper, but less coverage. */
     skipBrowserSources: z.boolean().default(false),
     /** Open and read recorded instruments (summary panel + page images). PublicSearch counties only. */
@@ -37,8 +39,9 @@ export const TitleExamRequest = z
     maxPagesPerDocument: z.number().int().min(1).max(15).default(12),
   })
   .refine(
-    (r) => r.ownerNames.length > 0 || r.cadPropertyIds.length > 0 || r.abstractNumber !== undefined,
-    { message: "Provide at least one owner name, CAD property ID or abstract number." },
+    (r) =>
+      r.ownerNames.length > 0 || r.cadPropertyIds.length > 0 || r.abstractNumber !== undefined || Boolean(r.section && r.block),
+    { message: "Provide at least one owner name, CAD property ID, abstract number, or section and block." },
   );
 export type TitleExamRequest = z.infer<typeof TitleExamRequest>;
 export type TitleExamRequestInput = z.input<typeof TitleExamRequest>;
@@ -84,8 +87,11 @@ export interface InstrumentRecord {
   /** True when the index lists more tracts than it shows ("+N, and N more"). */
   legalTruncated: boolean;
   isProbateRelated: boolean;
-  /** "legal-only": the searched name matched the legal description (e.g. a survey name), not a party. */
-  nameMatch: "party" | "legal-only" | "unknown";
+  /**
+   * "party": the searched name is a grantor or grantee. "legal-only": it matched only the legal
+   * description (e.g. a survey name). "tract-search": found by searching the subject tract's legal description.
+   */
+  nameMatch: "party" | "legal-only" | "unknown" | "tract-search";
   /** Clerk site's internal document ID, when the index exposes one. */
   documentId: string | null;
   documentUrl: string | null;

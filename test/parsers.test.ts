@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { pandaiTotal, parsePandaiJsonRows, parsePandaiResults, pandaiSearchUrl } from "../src/adapters/pandaiCad.js";
-import { blankIfPlaceholder, parsePublicSearchResults, publicSearchDocumentIds, publicSearchUrl } from "../src/adapters/publicSearchClerk.js";
+import { blankIfPlaceholder, parsePublicSearchResults, publicSearchDocumentIds, publicSearchLegalUrl, publicSearchUrl } from "../src/adapters/publicSearchClerk.js";
 import { cropPng, parseDocumentSummary } from "../src/adapters/publicSearchDocument.js";
 import { parseTrueProdigyDetail } from "../src/adapters/trueProdigyDetail.js";
-import { docCategory, selectDocuments, tractMatch } from "../src/documents/select.js";
+import { docCategory, selectDocuments, surveyKey, tractMatch, tractQueries } from "../src/documents/select.js";
+import { dedupeInstruments } from "../src/collect.js";
 import { TitleExamRequest, type InstrumentRecord } from "../src/types.js";
 import { PNG } from "pngjs";
 import { COUNTIES, isProbateRelated, nameMatchesParties } from "../src/counties.js";
@@ -225,4 +226,53 @@ test("cropPng crops to the viewer rectangle", () => {
   const out = PNG.sync.read(cropPng(PNG.sync.write(src), { x: 100, y: 50, width: 400, height: 500 }));
   assert.equal(out.width, 400);
   assert.equal(out.height, 500);
+});
+
+test("tractQueries spells the subject tract the ways the index does", () => {
+  const q = tractQueries({ section: "26", block: "58", survey: "Public School Land", abstractNumber: "04385" });
+  assert.deepEqual(q, ["SEC 26 BLK 58", "SECTION 26 BLOCK 58", "SECTIONS 26 BLOCK 58", "SECTION 26 BLK 58", "26 58 PSL", "4385"]);
+  assert.deepEqual(tractQueries({ section: "26", block: "58" }).length, 4);
+  assert.deepEqual(tractQueries({}), []);
+});
+
+test("surveyKey and survey conflicts keep other surveys' Block 58 out", () => {
+  assert.equal(surveyKey("PSL"), "PSL");
+  assert.equal(surveyKey("T&P RR CO"), "T&P");
+  assert.equal(surveyKey("APSLEY"), null);
+  const req = { section: "26", block: "58", survey: "PSL" };
+  assert.equal(tractMatch("SEC 26 BLK 58 T&P RR CO SURVEY TWP 1", req), "other");
+  assert.equal(tractMatch("SEC 26 BLK 58 PSL", req), "match");
+  assert.equal(tractMatch("SEC 26 BLK 58", req), "match");
+  assert.equal(tractMatch("SEC 26, BLK 58, TOWNSHIP 2 SOUTH", req), "other");
+  assert.equal(tractMatch("SEE EXHIBIT A, SEC 26, BLK 58, T3S, A-3681", req), "other");
+  assert.equal(tractMatch("SECTIONS 23, 24, 25, 26 IN BLK 58 TSP 10 PSL", req), "match");
+  const withAbs = { ...req, abstractNumber: "4385" };
+  assert.equal(tractMatch("ABST NO. 3681, SVY JA STEEN SUR, SVY BLK 58, SEC 26", withAbs), "other");
+  assert.equal(tractMatch("SEC 26, BLK 58, TWP 2, AB-3681", withAbs), "other");
+  assert.equal(tractMatch("ABST NO. 4385, SVY PSL, SVY BLK 58, SEC 26", withAbs), "match");
+  // Abstract match decides even when a survey name differs.
+  assert.equal(tractMatch("A-4385 T&P", { ...req, abstractNumber: "4385" }), "match");
+});
+
+test("publicSearchLegalUrl builds an advanced legal search", () => {
+  const u = new URL(publicSearchLegalUrl(COUNTIES.reeves.clerk as never, "SEC 26 BLK 58", 100));
+  assert.equal(u.searchParams.get("searchType"), "advancedSearch");
+  assert.equal(u.searchParams.get("legalDescription"), "SEC 26 BLK 58");
+  assert.equal(u.searchParams.get("offset"), "100");
+});
+
+test("dedupeInstruments keeps the strongest match and fills doc links", () => {
+  const base = {
+    county: "reeves", source: "x", sourceUrl: "u", docNumber: "15-00939", bookVolumePage: null, docType: "EASEMENT",
+    recordedDate: "2015-03-01", grantors: ["A"], grantees: ["B"], morePartiesThanShown: false, legalDescription: "SEC 26 BLK 58",
+    moreTractsThanShown: false, probateRelated: false,
+  } as const;
+  const out = dedupeInstruments([
+    { ...base, searchedName: "legal: SEC 26 BLK 58", nameMatch: "tract-search", documentId: "1", documentUrl: "https://x/doc/1" },
+    { ...base, searchedName: "DOE", nameMatch: "legal-only", documentId: null, documentUrl: null },
+  ] as never);
+  assert.equal(out.length, 1);
+  assert.equal(out[0]!.nameMatch, "tract-search");
+  assert.equal(out[0]!.documentUrl, "https://x/doc/1");
+  assert.match(out[0]!.searchedName, /DOE/);
 });
