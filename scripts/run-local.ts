@@ -3,6 +3,7 @@
  *
  *   npm run exam -- --county loving --owner "DOE JOHN" --abstract 1371
  *   npm run exam -- --county reeves --owner "DOE JOHN" --owner "DOE MARY" --section 10 --block C18 --skip-browser
+ *   Add --max-docs 5 to limit how many instruments are opened and read (default 40).
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -22,6 +23,7 @@ const { values } = parseArgs({
     purpose: { type: "string" },
     "max-per-name": { type: "string" },
     "skip-browser": { type: "boolean", default: false },
+    "max-docs": { type: "string" },
   },
 });
 
@@ -39,6 +41,7 @@ const result = await runTitleExamination(
     projectPurpose: values.purpose,
     maxInstrumentsPerName: values["max-per-name"] ? Number(values["max-per-name"]) : undefined,
     skipBrowserSources: values["skip-browser"],
+    maxDocumentsToRead: values["max-docs"] ? Number(values["max-docs"]) : undefined,
   },
   { progress: (m) => console.error(`- ${m}`) },
 );

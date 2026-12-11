@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropicClient } from "./anthropicClient.js";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { COUNTIES } from "./counties.js";
 import { OwnershipReport, type CollectedRecords } from "./types.js";
@@ -108,7 +109,7 @@ export function findUnknownRefs(report: OwnershipReport, c: CollectedRecords): s
 
 export async function analyzeRecords(
   collected: CollectedRecords,
-  client: Anthropic = new Anthropic(),
+  client: Anthropic = createAnthropicClient(),
 ): Promise<{ report: OwnershipReport; model: string; unknownRefs: string[] }> {
   const stream = client.beta.messages.stream(
     {

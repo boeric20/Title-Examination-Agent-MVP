@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropicClient } from "./anthropicClient.js";
 import { analyzeRecords } from "./analyze.js";
 import { collectRecords, type ProgressFn } from "./collect.js";
 import { reviewDocuments } from "./documents/review.js";
@@ -25,7 +26,7 @@ export async function runTitleExamination(
     throw new Error("No CAD accounts or clerk index entries were found. Check names (LASTNAME FIRSTNAME) and IDs, then retry.");
   }
 
-  const anthropic = opts.anthropic ?? new Anthropic();
+  const anthropic = opts.anthropic ?? createAnthropicClient();
   // Netlify background functions stop at 15 minutes. Leave room for the analysis call.
   const jobLimitMs = Number(process.env.JOB_TIME_LIMIT_MS ?? 14 * 60 * 1000);
   const analysisReserveMs = Number(process.env.ANALYSIS_RESERVE_MS ?? 5 * 60 * 1000);
