@@ -1,0 +1,6 @@
+## Search Results
+
+| Parcel ID | Sequence | Account | Owner ID | Property Type | Owner Name | Address | Property Address | Legal | Abstract | Subdivision | Lease Number | Lease Name | Agent | Acres | Market Value | Base Tax Due | Action |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ###### 322 | ###### 1 | ###### 06000-00100-03400-000100 | ###### R100001 | ###### Real | ###### DOE JOHN REVOCABLE TR | ###### PO BOX 1 ANYTOWN TX 79000 |  | ###### AB 1371 BLK 1 SEC 34 W&NW | ###### 760 | ###### W&NW |  |  |  | ###### 320 | ###### 6000 | ###### 0.52 | [![](http://www.lovingcad.org/img/inner-icons/property.svg)](http://www.lovingcad.org/Home/Details?parcelId=322&ownershipId=561)[![](http://www.lovingcad.org/img/inner-icons/payment_new_icon.svg)](http://www.lovingcad.org/Home/PayTaxDue?parcelId=322&ownershipId=561) |
+| ###### 460 | ###### 2 | ###### 03000-02600-02200-000000 | ###### R100002 | ###### Real | ###### ROE MINERALS LLC | ###### 1 MAIN ST OKLAHOMA CITY OK 73102 |  | ###### AB 1122 BLK C-26 SEC 22 PSL | ###### 1122 | ###### PSL |  |  | ###### 280 | ###### 1,160.5 | ###### 800 | ###### 0.07 | [![](http://www.lovingcad.org/img/inner-icons/property.svg)](http://www.lovingcad.org/Home/Details?parcelId=460&ownershipId=787) |
