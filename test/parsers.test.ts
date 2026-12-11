@@ -9,7 +9,7 @@ import { docCategory, selectDocuments, surveyKey, tractMatch, tractQueries } fro
 import { dedupeInstruments } from "../src/collect.js";
 import { TitleExamRequest, type InstrumentRecord } from "../src/types.js";
 import { PNG } from "pngjs";
-import { COUNTIES, isProbateRelated, nameMatchesParties } from "../src/counties.js";
+import { COUNTIES, isProbateRelated, nameMatchesParties, nameSearchVariants } from "../src/counties.js";
 import { cleanCell, splitParties, splitRow, toIsoDate, totalResults } from "../src/parse/markdownTable.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -275,4 +275,12 @@ test("dedupeInstruments keeps the strongest match and fills doc links", () => {
   assert.equal(out[0]!.nameMatch, "tract-search");
   assert.equal(out[0]!.documentUrl, "https://x/doc/1");
   assert.match(out[0]!.searchedName, /DOE/);
+});
+
+test("abbreviated CAD names get a spelled-out clerk search and still match parties", () => {
+  assert.deepEqual(nameSearchVariants("BRACKENRIDGE GEO W FND"), ["BRACKENRIDGE GEO W FND", "BRACKENRIDGE GEORGE W FOUNDATION"]);
+  assert.deepEqual(nameSearchVariants("DOE JOHN"), ["DOE JOHN"]);
+  assert.equal(nameMatchesParties("BRACKENRIDGE GEO W FND", ["BRACKENRIDGE GEORGE W FOUNDATION"]), "party");
+  assert.equal(nameMatchesParties("SMITH WM", ["SMITH WILLIAM"]), "party");
+  assert.equal(nameMatchesParties("SMITH WM", ["SMITH WALTER"]), "legal-only");
 });

@@ -186,7 +186,58 @@ export function isProbateRelated(docType: string | null, parties: string[]): boo
  * on the "A B Burchard Survey" that no Burchard signed.
  */
 export function nameMatchesParties(searched: string, parties: string[]): "party" | "legal-only" {
-  const text = ` ${parties.join(" ").toUpperCase().replace(/[^A-Z0-9]+/g, " ")} `;
-  const words = searched.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  const text = ` ${expandNameAbbreviations(parties.join(" "))} `;
+  const words = expandNameAbbreviations(searched).split(" ").filter(Boolean);
   return words.every((w) => text.includes(` ${w} `)) ? "party" : "legal-only";
+}
+
+/**
+ * Abbreviations common in CAD owner names and clerk indexes. CAD rolls truncate
+ * names ("BRACKENRIDGE GEO W FND") while the clerk often indexes them in full
+ * ("BRACKENRIDGE GEORGE W FOUNDATION"), so a search on the CAD form finds nothing.
+ * Only unambiguous expansions are listed: TR (trust or trustee) and CO (company
+ * or county) are left alone.
+ */
+const NAME_ABBREVIATIONS: Record<string, string> = {
+  GEO: "GEORGE",
+  WM: "WILLIAM",
+  CHAS: "CHARLES",
+  JAS: "JAMES",
+  JNO: "JOHN",
+  THOS: "THOMAS",
+  ROBT: "ROBERT",
+  BENJ: "BENJAMIN",
+  SAML: "SAMUEL",
+  EDW: "EDWARD",
+  FND: "FOUNDATION",
+  FDN: "FOUNDATION",
+  FDTN: "FOUNDATION",
+  FOUND: "FOUNDATION",
+  ASSN: "ASSOCIATION",
+  CORP: "CORPORATION",
+  MGMT: "MANAGEMENT",
+  PTNRS: "PARTNERS",
+  PRTNRS: "PARTNERS",
+  PTNSHP: "PARTNERSHIP",
+  DECD: "DECEASED",
+};
+
+/** Upper-case a name, strip punctuation and spell out known abbreviations. */
+export function expandNameAbbreviations(name: string): string {
+  return name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => NAME_ABBREVIATIONS[w] ?? w)
+    .join(" ");
+}
+
+/** The name as given plus its spelled-out form, when that differs. */
+export function nameSearchVariants(name: string): string[] {
+  const given = name.trim();
+  const expanded = expandNameAbbreviations(given);
+  const givenNorm = given.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  return expanded && expanded !== givenNorm ? [given, expanded] : [given];
 }

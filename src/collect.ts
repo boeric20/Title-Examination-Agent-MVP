@@ -2,7 +2,7 @@ import { searchCadWithAgent, searchClerkWithAgent } from "./adapters/browserAgen
 import { searchPandaiCad, type ParcelDraft } from "./adapters/pandaiCad.js";
 import { searchPublicSearch, type InstrumentDraft } from "./adapters/publicSearchClerk.js";
 import { backfillFromDetailPages } from "./adapters/trueProdigyDetail.js";
-import { COUNTIES } from "./counties.js";
+import { COUNTIES, nameSearchVariants } from "./counties.js";
 import { tractMatch, tractQueries } from "./documents/select.js";
 import type { CollectedRecords, InstrumentRecord, ParcelRecord, SourceAttempt, TitleExamRequest } from "./types.js";
 
@@ -116,8 +116,9 @@ export async function collectRecords(req: TitleExamRequest, progress: ProgressFn
   parcels = dedupeParcels(parcels);
 
   /* 2. County clerk grantor/grantee index ---------------------------- */
-  const names = [...req.ownerNames];
-  names.push(...followUpNames(parcels, names, 5));
+  // Search each name as given and spelled out ("GEO W FND" -> "GEORGE W FOUNDATION").
+  const names = [...new Set(req.ownerNames.flatMap(nameSearchVariants))];
+  names.push(...followUpNames(parcels, names, 5).flatMap(nameSearchVariants).filter((n) => !names.includes(n)));
 
   if (names.length === 0) {
     attempts.push({ source: county.clerk.name, url: "", kind: "clerk", query: "-", status: "skipped", rows: 0, note: "No owner names to search: CAD returned no owners and none were given." });
@@ -129,7 +130,7 @@ export async function collectRecords(req: TitleExamRequest, progress: ProgressFn
       attempts.push(...res.attempts);
     }
     // Estate search catches probate-style index entries ("SMITH JOHN ESTATE").
-    for (const name of req.ownerNames) {
+    for (const name of [...new Set(req.ownerNames.flatMap(nameSearchVariants))]) {
       const estate = `${name} ESTATE`;
       await progress(`Searching ${county.clerk.name} for "${estate}"`);
       const res = await searchPublicSearch(req.county, county.clerk, estate, 200);
