@@ -35,8 +35,8 @@ test("collectRecords for Reeves: clerk index via PublicSearch, CAD skipped when 
 
   const report: OwnershipReport = {
     summary: "s",
-    subjectTract: { legalDescription: "SEC 10 BLK C18 PSL", abstractNumber: null, survey: "PSL", block: "C18", section: "10", grossAcres: 640, cadPropertyIds: [], sourceRefs: ["INST-1"] },
-    currentSurfaceOwners: [{ name: "DOE MARY", interest: "unknown", vestingInstrument: null, mailingAddress: null, basis: "b", confidence: "low", sourceRefs: ["INST-3", "INST-99"] }],
+    subjectTract: { legalDescription: "SEC 10 BLK C18 PSL", abstractNumber: "", survey: "PSL", block: "C18", section: "10", grossAcres: "640", cadPropertyIds: [], sourceRefs: ["INST-1"] },
+    currentSurfaceOwners: [{ name: "DOE MARY", interest: "unknown", vestingInstrument: "", mailingAddress: "", basis: "b", confidence: "low", sourceRefs: ["INST-3", "INST-99"] }],
     chainOfTitle: [],
     probateAndHeirship: [],
     encumbrancesAndBurdens: [],

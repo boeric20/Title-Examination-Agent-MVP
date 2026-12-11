@@ -185,17 +185,19 @@ export interface CollectedRecords {
 
 const Confidence = z.enum(["high", "medium", "low"]);
 
+// Structured outputs allow at most 16 fields that can be null across a schema. Fields that may be
+// unknown are plain strings, with an empty string meaning "not found".
 export const OwnershipReport = z.object({
   summary: z
     .string()
     .describe("3-6 sentence plain-English summary of record surface ownership and the main title concerns."),
   subjectTract: z.object({
     legalDescription: z.string().describe("Best legal description assembled from the records, citing which ones."),
-    abstractNumber: z.string().nullable(),
-    survey: z.string().nullable(),
-    block: z.string().nullable(),
-    section: z.string().nullable(),
-    grossAcres: z.number().nullable(),
+    abstractNumber: z.string().describe("Empty string if not found."),
+    survey: z.string().describe("Empty string if not found."),
+    block: z.string().describe("Empty string if not found."),
+    section: z.string().describe("Empty string if not found."),
+    grossAcres: z.string().describe("Gross acres as a number in text, e.g. \"640\". Empty string if not found."),
     cadPropertyIds: z.array(z.string()),
     sourceRefs: z.array(z.string()),
   }),
@@ -203,8 +205,8 @@ export const OwnershipReport = z.object({
     z.object({
       name: z.string(),
       interest: z.string().describe('e.g. "100% fee surface", "undivided 1/2", "life estate", "unknown"'),
-      vestingInstrument: z.string().nullable().describe("Doc number and/or volume/page of the vesting deed, or null if not found."),
-      mailingAddress: z.string().nullable(),
+      vestingInstrument: z.string().describe("Doc number and/or volume/page of the vesting deed, or null if not found. Empty string if not found."),
+      mailingAddress: z.string().describe("Empty string if not found."),
       basis: z.string().describe("Why this party is believed to own, in one or two sentences."),
       confidence: Confidence,
       sourceRefs: z.array(z.string()),
@@ -212,13 +214,13 @@ export const OwnershipReport = z.object({
   ),
   chainOfTitle: z.array(
     z.object({
-      recordedDate: z.string().nullable(),
+      recordedDate: z.string().describe("Empty string if not found."),
       instrumentType: z.string(),
-      docNumber: z.string().nullable(),
-      bookVolumePage: z.string().nullable(),
+      docNumber: z.string().describe("Empty string if not found."),
+      bookVolumePage: z.string().describe("Empty string if not found."),
       grantors: z.array(z.string()),
       grantees: z.array(z.string()),
-      legalDescription: z.string().nullable(),
+      legalDescription: z.string().describe("Empty string if not found."),
       effect: z.string().describe("What the instrument did to surface title (conveyed, reserved minerals, partitioned, etc.)."),
       tractMatch: z.enum(["subject_tract", "possible", "unrelated"]),
       sourceRefs: z.array(z.string()),
@@ -228,8 +230,8 @@ export const OwnershipReport = z.object({
     z.object({
       decedent: z.string(),
       recordType: z.string().describe("Affidavit of heirship, probated will, muniment of title, letters, etc."),
-      reference: z.string().nullable(),
-      date: z.string().nullable(),
+      reference: z.string().describe("Empty string if not found."),
+      date: z.string().describe("Empty string if not found."),
       finding: z.string(),
       sourceRefs: z.array(z.string()),
     }),
@@ -237,8 +239,8 @@ export const OwnershipReport = z.object({
   encumbrancesAndBurdens: z.array(
     z.object({
       type: z.string().describe("Deed of trust, lien, easement, ROW, surface use agreement, O&G lease, etc."),
-      reference: z.string().nullable(),
-      date: z.string().nullable(),
+      reference: z.string().describe("Empty string if not found."),
+      date: z.string().describe("Empty string if not found."),
       parties: z.array(z.string()),
       status: z.enum(["open", "released", "unknown"]),
       note: z.string(),
@@ -248,13 +250,13 @@ export const OwnershipReport = z.object({
   easements: z
     .array(
       z.object({
-        holder: z.string().nullable(),
+        holder: z.string().describe("Empty string if not found."),
         purpose: z.string(),
-        location: z.string().nullable(),
-        width: z.string().nullable(),
-        term: z.string().nullable(),
-        recording: z.string().nullable().describe("Doc number and/or volume/page."),
-        date: z.string().nullable(),
+        location: z.string().describe("Empty string if not found."),
+        width: z.string().describe("Empty string if not found."),
+        term: z.string().describe("Empty string if not found."),
+        recording: z.string().describe("Doc number and/or volume/page. Empty string if not found."),
+        date: z.string().describe("Empty string if not found."),
         affectsSubjectTract: z.enum(["yes", "possible", "unknown"]),
         status: z.enum(["active", "released", "unknown"]),
         basis: z.enum(["instrument-read", "index-only"]).describe("instrument-read if the facts come from a document abstract."),
@@ -266,7 +268,7 @@ export const OwnershipReport = z.object({
   reservationsAndSeverances: z.array(
     z.object({
       description: z.string(),
-      reference: z.string().nullable(),
+      reference: z.string().describe("Empty string if not found."),
       sourceRefs: z.array(z.string()),
     }),
   ),
