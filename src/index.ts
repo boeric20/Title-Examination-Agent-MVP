@@ -4,7 +4,7 @@ import { analyzeRecords } from "./analyze.js";
 import { collectRecords, type ProgressFn } from "./collect.js";
 import { reviewDocuments } from "./documents/review.js";
 import { renderMarkdown } from "./report.js";
-import { TitleExamRequest, type TitleExamRequestInput, type TitleExamResult } from "./types.js";
+import { TitleExamRequest, type CollectedRecords, type TitleExamRequestInput, type TitleExamResult } from "./types.js";
 
 export { COUNTIES } from "./counties.js";
 export * from "./types.js";
@@ -15,7 +15,12 @@ export * from "./types.js";
  */
 export async function runTitleExamination(
   input: TitleExamRequestInput,
-  opts: { progress?: ProgressFn; anthropic?: Anthropic } = {},
+  opts: {
+    progress?: ProgressFn;
+    anthropic?: Anthropic;
+    /** Called with the collected records before the analysis, so a failed analysis can be rerun without collecting again. */
+    onCollected?: (collected: CollectedRecords) => void | Promise<void>;
+  } = {},
 ): Promise<TitleExamResult> {
   const startedAt = Date.now();
   const request = TitleExamRequest.parse(input);
@@ -33,9 +38,20 @@ export async function runTitleExamination(
   const timeBudgetMs = Math.max(0, startedAt + jobLimitMs - analysisReserveMs - Date.now());
   collected.documents = await reviewDocuments(collected, { anthropic, progress, timeBudgetMs });
 
+  await opts.onCollected?.(collected);
+
+  return analyzeCollected(collected, { progress, anthropic });
+}
+
+/** Run only the Claude analysis on records collected earlier (for example, after an analysis failure). */
+export async function analyzeCollected(
+  collected: CollectedRecords,
+  opts: { progress?: ProgressFn; anthropic?: Anthropic } = {},
+): Promise<TitleExamResult> {
+  const progress = opts.progress ?? (() => {});
   await progress("Analyzing records with Claude");
-  const { report, model, unknownRefs } = await analyzeRecords(collected, anthropic);
+  const { report, model, unknownRefs } = await analyzeRecords(collected, opts.anthropic ?? createAnthropicClient());
   const completedAt = new Date().toISOString();
   const markdown = renderMarkdown({ collected, report, model, unknownRefs, completedAt });
-  return { request, collected, report, unknownRefs, model, markdown, completedAt };
+  return { request: collected.request, collected, report, unknownRefs, model, markdown, completedAt };
 }

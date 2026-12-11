@@ -107,38 +107,87 @@ export function findUnknownRefs(report: OwnershipReport, c: CollectedRecords): s
   return [...unknown];
 }
 
-export async function analyzeRecords(
-  collected: CollectedRecords,
-  client: Anthropic = createAnthropicClient(),
-): Promise<{ report: OwnershipReport; model: string; unknownRefs: string[] }> {
+// The full report schema is too large to compile as one structured output grammar ("compiled grammar is
+// too large"), so the report is produced in two calls. Part 1 builds the title picture; part 2 receives
+// part 1's answer and writes the summary, easements, severances and curative items. The records are
+// sent with a cache breakpoint so part 2 reads them from the cache.
+const ReportPart1 = OwnershipReport.pick({
+  subjectTract: true,
+  currentSurfaceOwners: true,
+  chainOfTitle: true,
+  probateAndHeirship: true,
+  encumbrancesAndBurdens: true,
+});
+const ReportPart2 = OwnershipReport.pick({
+  summary: true,
+  easements: true,
+  reservationsAndSeverances: true,
+  cadVsRecordDiscrepancies: true,
+  curativeRequirements: true,
+  gapsAndFurtherSearch: true,
+});
+
+async function structuredCall<T>(
+  client: Anthropic,
+  schema: Parameters<typeof zodOutputFormat>[0],
+  messages: Anthropic.Beta.BetaMessageParam[],
+  label: string,
+): Promise<{ data: T; model: string }> {
   const stream = client.beta.messages.stream(
     {
       model: MODEL,
       max_tokens: 64000,
       thinking: { type: "adaptive" },
-      output_config: { effort: "high", format: zodOutputFormat(OwnershipReport) },
+      output_config: { effort: "high", format: zodOutputFormat(schema) },
       // On a safety-classifier refusal, the API re-runs the request on a fallback model.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       system: SYSTEM_PROMPT,
-      messages: [
-        {
-          role: "user",
-          content: `${renderRecordsForPrompt(collected)}\n\nPrepare the surface ownership report for the subject tract.`,
-        },
-      ],
+      messages,
     },
     { timeout: 12 * 60 * 1000 },
   );
   const message = await stream.finalMessage();
-
   if (message.stop_reason === "refusal") {
-    throw new Error(`Claude declined the analysis (${message.stop_details?.category ?? "no category"}).`);
+    throw new Error(`Claude declined the analysis, ${label} (${message.stop_details?.category ?? "no category"}).`);
   }
   if (message.stop_reason === "max_tokens") {
-    throw new Error("Report exceeded max_tokens. Narrow the search (fewer names or a lower maxInstrumentsPerName).");
+    throw new Error(`Report ${label} exceeded max_tokens. Narrow the search (fewer names or a lower maxInstrumentsPerName).`);
   }
   const text = message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-  const report = OwnershipReport.parse(JSON.parse(text));
-  return { report, model: message.model, unknownRefs: findUnknownRefs(report, collected) };
+  return { data: (schema as unknown as { parse: (v: unknown) => T }).parse(JSON.parse(text)), model: message.model };
+}
+
+export async function analyzeRecords(
+  collected: CollectedRecords,
+  client: Anthropic = createAnthropicClient(),
+): Promise<{ report: OwnershipReport; model: string; unknownRefs: string[] }> {
+  const recordsBlock: Anthropic.Beta.BetaTextBlockParam = {
+    type: "text",
+    text: renderRecordsForPrompt(collected),
+    cache_control: { type: "ephemeral" },
+  };
+  const part1Ask =
+    "Prepare part 1 of the surface ownership report for the subject tract: the subject tract, current surface owners, " +
+    "surface chain of title, probate and heirship findings, and encumbrances and burdens. The summary, easements, " +
+    "reservations, CAD discrepancies, curative requirements and gaps come in part 2.";
+  const p1 = await structuredCall<Pick<OwnershipReport, keyof typeof ReportPart1.shape>>(
+    client,
+    ReportPart1,
+    [{ role: "user", content: [recordsBlock, { type: "text", text: part1Ask }] }],
+    "part 1",
+  );
+  const part2Ask =
+    "Part 1 of the report, which you prepared from the same records, follows. Keep part 2 consistent with it.\n" +
+    `<part1>\n${JSON.stringify(p1.data)}\n</part1>\n\n` +
+    "Prepare part 2: a summary of the whole report (record surface ownership and the main title concerns), every easement " +
+    "and right-of-way, reservations and severances, CAD-vs-record discrepancies, curative requirements, and gaps and further searches.";
+  const p2 = await structuredCall<Pick<OwnershipReport, keyof typeof ReportPart2.shape>>(
+    client,
+    ReportPart2,
+    [{ role: "user", content: [recordsBlock, { type: "text", text: part2Ask }] }],
+    "part 2",
+  );
+  const report = OwnershipReport.parse({ ...p1.data, ...p2.data });
+  return { report, model: p2.model, unknownRefs: findUnknownRefs(report, collected) };
 }

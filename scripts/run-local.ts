@@ -4,10 +4,12 @@
  *   npm run exam -- --county loving --owner "DOE JOHN" --abstract 1371
  *   npm run exam -- --county reeves --owner "DOE JOHN" --owner "DOE MARY" --section 10 --block C18 --skip-browser
  *   Add --max-docs 5 to limit how many instruments are opened and read (default 40).
+ *   The collected records are saved to reports/<county>-<time>-collected.json before the analysis.
+ *   To rerun only the analysis: npm run exam -- --from-collected reports/<file>-collected.json
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { runTitleExamination } from "../src/index.js";
+import { analyzeCollected, runTitleExamination, type CollectedRecords } from "../src/index.js";
 
 const { values } = parseArgs({
   options: {
@@ -24,10 +26,15 @@ const { values } = parseArgs({
     "max-per-name": { type: "string" },
     "skip-browser": { type: "boolean", default: false },
     "max-docs": { type: "string" },
+    "from-collected": { type: "string" },
   },
 });
 
-const result = await runTitleExamination(
+const progress = (m: string) => console.error(`- ${m}`);
+mkdirSync("reports", { recursive: true });
+const result = values["from-collected"]
+  ? await analyzeCollected(JSON.parse(readFileSync(values["from-collected"], "utf8")) as CollectedRecords, { progress })
+  : await runTitleExamination(
   {
     county: values.county as "midland" | "reeves" | "loving",
     ownerNames: values.owner,
@@ -43,10 +50,16 @@ const result = await runTitleExamination(
     skipBrowserSources: values["skip-browser"],
     maxDocumentsToRead: values["max-docs"] ? Number(values["max-docs"]) : undefined,
   },
-  { progress: (m) => console.error(`- ${m}`) },
+  {
+      progress,
+      onCollected: (c) => {
+        const file = `reports/${c.request.county}-${new Date().toISOString().replace(/[:.]/g, "-")}-collected.json`;
+        writeFileSync(file, JSON.stringify(c, null, 2));
+        console.error(`- Saved collected records to ${file}`);
+      },
+    },
 );
 
-mkdirSync("reports", { recursive: true });
 const stamp = result.completedAt.replace(/[:.]/g, "-");
 const base = `reports/${result.request.county}-${stamp}`;
 writeFileSync(`${base}.md`, result.markdown);
